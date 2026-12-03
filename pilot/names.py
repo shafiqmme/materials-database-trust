@@ -40,7 +40,8 @@ if os.environ.get("NAMES_MODE") != "score":
                 if (setting, q["n"]) in done: continue
                 row = {"setting": setting, "n": q["n"]}
                 try:
-                    row["truth_gap"], row["truth_id"] = truth(q)
+                    known = [r for r in rp.rd(OUT) if r["n"] == q["n"] and r.get("truth_gap") is not None]  # same question, same truth: reuse it when the database is busy
+                    row["truth_gap"], row["truth_id"] = (known[0]["truth_gap"], known[0]["truth_id"]) if known else truth(q)
                     rp.SYSTEM = "You turn a user's question into database searches. " + SS.DOC + ("\n" + TABLE if setting == "fixed" else "")
                     t1, _ = rp.gemini(f"Question: {q['q']}"); time.sleep(4.5)
                     m = re.search(r"\{[\s\S]*\}", t1); searches = json.loads(m.group(0))["searches"] if m else []
