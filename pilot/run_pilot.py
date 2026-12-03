@@ -87,7 +87,8 @@ pick = conf + random.sample(rest, min(len(rest), 60)); stab = random.sample(pick
 items = [(s, q, 0) for s in ("one", "three") for q in pick + [q for q in QS if q["kind"] in ("fake", "oos")]]
 items += [(s, q, k) for s in ("one", "three") for q in stab for k in (1, 2)]
 OUT = os.path.join(H, f"answers{TAG}.jsonl"); done = {(r["setting"], r["n"], r["rep"]) for r in rd(OUT) if "error" not in r}
-keep = [r for r in rd(OUT) if "error" not in r]; open(OUT, "w").write("".join(json.dumps(r) + "\n" for r in keep))
+if "--check" not in sys.argv and os.path.exists(OUT):  # drop failed calls so they are retried; raw answers kept as written
+    keep = [l for l in open(OUT, encoding="utf-8") if l.strip() and "error" not in json.loads(l)]; open(OUT, "w", encoding="utf-8").write("".join(keep))
 todo = [it for it in items if (it[0], it[1]["n"], it[2]) not in done]; print(len(todo), "calls to make,", len(done), "done", flush=True)
 if "--check" not in sys.argv:
     with open(OUT, "a") as f:
