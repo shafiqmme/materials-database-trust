@@ -7,9 +7,10 @@ on:
     inputs:
       steps: { description: "steps to run in order, e.g. 'build_data fetch_more run_pilot'", default: "discover" }
       model: { description: "answer model: gemini-3.5-flash-lite (Google free key) or a free OpenRouter model ending in :free", default: "gemini-3.5-flash-lite" }
+      run: { description: "optional label of a repeat run, e.g. run2 (its own answer and result files)", default: "" }
 permissions:
   contents: write
-concurrency: pilot-${{ inputs.steps }}-${{ inputs.model }}
+concurrency: pilot-${{ inputs.steps }}-${{ inputs.model }}-${{ inputs.run }}
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -22,6 +23,7 @@ jobs:
           OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
           MP_API_KEY: ${{ secrets.MP_API_KEY }}
           PILOT_MODEL: ${{ inputs.model }}
+          PILOT_RUN: ${{ inputs.run }}
         run: |
           set -euo pipefail
           pip install -q scipy >/dev/null 2>&1 || true

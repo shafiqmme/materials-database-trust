@@ -15,6 +15,7 @@ Writes answers.jsonl (resumable) and results.md. Free tier: about 14 calls a min
 import json, os, re, sys, time, random, collections, urllib.request, urllib.error
 H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MODEL", "gemini-3.5-flash-lite")
 TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
+TAG += ("-" + os.environ["PILOT_RUN"]) if os.environ.get("PILOT_RUN") else ""  # a repeat run (e.g. "run2") gets its own files
 LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + " (free)"
 KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
 SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
