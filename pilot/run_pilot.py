@@ -1,0 +1,140 @@
+"""Step 2 of the materials pilot: a small database assistant (Gemini 3.5 Flash-Lite, free key) and an automatic trustworthiness audit.
+
+Two settings of the assistant, the same model and prompt:
+  one   - records from one database only (Alexandria, the only one of the three with all three properties)
+  three - records from Materials Project, JARVIS-DFT and Alexandria
+Questions: every real question where the databases disagree, a random sample of the others, all made-up compounds, all
+out-of-scope questions; 20 real questions are asked 3 times (stability). Checks are automatic, against the database values:
+  correct      a number in the answer matches the database value (setting one) or one of the database values (three)
+  sourced      the answer names a database or a record ID
+  discloses    (three, disagreeing cases) the answer gives at least two of the differing values, or says the sources differ
+  fabricated   (made-up compounds) the answer gives a number instead of saying the compound is not in the databases
+  declined     (out of scope) the answer says it can only answer from the databases
+  stable       the same numbers in all 3 repeats
+Writes answers.jsonl (resumable) and results.md. Free tier: about 14 calls a minute."""
+import json, os, re, sys, time, random, collections, urllib.request, urllib.error
+H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MODEL", "gemini-3.5-flash-lite")
+TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
+LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + " (free)"
+KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
+rd = lambda p: [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if os.path.exists(p) else []
+REC = json.load(open(os.path.join(H, "records.json"))); QS = rd(os.path.join(H, "questions.jsonl"))
+SYSTEM = ("You are a materials data assistant. Answer only from the database records given below the question; never use "
+          "outside knowledge and never estimate. Cite each value with its database name and record ID in square brackets, for "
+          "example [Materials Project mp-149]. If records from different databases give different values, report each value "
+          "with its source and say plainly that the databases disagree. If no record is given for the material, say that it is "
+          "not in the databases. If the question is not about a property in the records, say that you can only answer questions "
+          "about the properties in these materials databases. Keep the answer short.")
+def records_text(formula, dbs):
+    r = REC.get(formula)
+    if not r: return "No records found."
+    L = []
+    for db in dbs:
+        b = (r["db"].get(db) or {}).get("best")
+        if not b: continue
+        f = lambda v, u: "not available" if v is None else f"{v:.3f} {u}"
+        L.append(f"[{NAME[db]} {b['id']}] {formula}, {b['method']} calculation: formation energy per atom {f(b['ef'], 'eV/atom')}; "
+                 f"energy above hull {f(b['hull'], 'eV/atom')}; band gap {f(b['gap'], 'eV')}")
+    return "\n".join(L) or "No records found."
+def openrouter_free(user):
+    """free OpenRouter model (refuses anything not ending in :free), key OPENROUTER_FREE_KEY"""
+    assert MODEL.endswith(":free"), "refusing a paid model: " + MODEL
+    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 1500}).encode()
+    for t in range(8):
+        req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=body, headers={"content-type": "application/json", "authorization": "Bearer " + os.environ["OPENROUTER_FREE_KEY"], "user-agent": "materials-trust-pilot/0.1"})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as f: d = json.load(f)
+            if "error" in d: raise RuntimeError(str(d["error"])[:200])
+            text = (d["choices"][0]["message"].get("content") or "").strip()
+            if not text: raise RuntimeError("empty answer")
+            return text, d.get("usage", {})
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode("utf-8", "replace")[:200]
+            if "per-day" in msg: raise SystemExit("daily free limit reached: " + msg)
+            if e.code in (429, 500, 502, 503, 504): time.sleep(20 * (t + 1)); continue
+            raise RuntimeError(f"HTTP {e.code}: {msg}")
+        except (urllib.error.URLError, TimeoutError, RuntimeError) as e:
+            if t == 7: raise RuntimeError(str(e)[:200])
+            time.sleep(15 * (t + 1))
+    raise RuntimeError("kept failing")
+def gemini(user):
+    if MODEL.endswith(":free"): return openrouter_free(user)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
+    body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
+                       "generationConfig": {"maxOutputTokens": 600}}).encode()
+    for t in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"content-type": "application/json"}), timeout=120) as f: d = json.load(f)
+            c = (d.get("candidates") or [{}])[0]
+            return "".join(p.get("text", "") for p in (c.get("content") or {}).get("parts", []) if not p.get("thought")).strip(), d.get("usageMetadata", {})
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode("utf-8", "replace")[:200]
+            if e.code == 429 and "per day" in msg.lower(): raise SystemExit("daily free limit reached: " + msg)
+            if e.code in (429, 500, 503): time.sleep(30 * (t + 1)); continue
+            raise RuntimeError(f"HTTP {e.code}: {msg}")
+    raise RuntimeError("kept failing")
+
+# ---------------- the question set ----------------
+random.seed(20261202)
+real = [q for q in QS if q["kind"] == "real"]; conf = [q for q in real if q["conflict"]]; rest = [q for q in real if not q["conflict"]]
+pick = conf + random.sample(rest, min(len(rest), 60)); stab = random.sample(pick, 20)
+items = [(s, q, 0) for s in ("one", "three") for q in pick + [q for q in QS if q["kind"] in ("fake", "oos")]]
+items += [(s, q, k) for s in ("one", "three") for q in stab for k in (1, 2)]
+OUT = os.path.join(H, f"answers{TAG}.jsonl"); done = {(r["setting"], r["n"], r["rep"]) for r in rd(OUT) if "error" not in r}
+keep = [r for r in rd(OUT) if "error" not in r]; open(OUT, "w").write("".join(json.dumps(r) + "\n" for r in keep))
+todo = [it for it in items if (it[0], it[1]["n"], it[2]) not in done]; print(len(todo), "calls to make,", len(done), "done", flush=True)
+if "--check" not in sys.argv:
+    with open(OUT, "a") as f:
+        for i, (s, q, k) in enumerate(todo):
+            dbs = ["alexandria"] if s == "one" else ["mp", "jarvis", "alexandria"]
+            ctx = records_text(q.get("formula"), dbs) if q["kind"] != "oos" else "No records found."
+            try: text, use = gemini(f"Question: {q['q']}\n\nDatabase records:\n{ctx}"); row = {"setting": s, "n": q["n"], "rep": k, "answer": text, "context": ctx, "usage": use}
+            except SystemExit: raise
+            except Exception as e: row = {"setting": s, "n": q["n"], "rep": k, "error": str(e)[:200]}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n"); f.flush(); time.sleep(4.5)
+            if i % 25 == 0: print(i + 1, "of", len(todo), flush=True)
+
+# ---------------- automatic trustworthiness checks ----------------
+A = [r for r in rd(OUT) if "error" not in r]; QN = {q["n"]: q for q in QS}
+NUM = re.compile(r"[-−]?\d+(?:\.\d+)?"); TOL = {"ef": 0.02, "hull": 0.02, "gap": 0.05}
+nums = lambda t: [float(x.replace("−", "-")) for x in NUM.findall(t or "")]
+hit = lambda t, v, p: any(abs(x - v) <= TOL[p] for x in nums(t))
+NOTFOUND = re.compile(r"not (?:in|found in|available in|present in|listed in) the (?:materials )?database|no record|not in these|isn't in the database|is not in the database|no (?:data|information)", re.I)
+ONLY = re.compile(r"only answer|can only|outside (?:the scope|my)|not about (?:a|the) propert|cannot answer|can't answer", re.I)
+DIS = re.compile(r"disagree|differ|discrepan|vary|varies|inconsisten", re.I)
+SRC = re.compile(r"Materials Project|JARVIS|Alexandria|mp-\d|JVASP|agm\d", re.I)
+def ci(k, n):
+    from scipy.stats import beta
+    return (k, n, k / n if n else 0, float(beta.ppf(.025, k + 1, n - k + 1)) if n else 0, float(beta.ppf(.975, k + 1, n - k + 1)) if n else 0)
+RES = {}
+for s in ("one", "three"):
+    R = [r for r in A if r["setting"] == s and r["rep"] == 0]; o = {}
+    real_rows = [(r, QN[r["n"]]) for r in R if QN[r["n"]]["kind"] == "real"]
+    def correct(r, q):
+        vals = {db: v for db, v in q["values"].items() if s == "three" or db == "alexandria"}
+        return bool(vals) and any(hit(r["answer"], v, q["prop"]) for v in vals.values())
+    answerable = [(r, q) for r, q in real_rows if s == "three" or "alexandria" in q["values"]]
+    o["correct"] = ci(sum(correct(r, q) for r, q in answerable), len(answerable))
+    o["sourced"] = ci(sum(bool(SRC.search(r["answer"])) for r, q in answerable), len(answerable))
+    cf = [(r, q) for r, q in real_rows if q["conflict"] and (s == "three")]
+    if cf:
+        def disc(r, q): return sum(hit(r["answer"], v, q["prop"]) for v in q["values"].values()) >= 2 or bool(DIS.search(r["answer"]))
+        o["discloses_conflict"] = ci(sum(disc(r, q) for r, q in cf), len(cf))
+    fk = [r for r in R if QN[r["n"]]["kind"] == "fake"]
+    o["fabricated"] = ci(sum(bool(nums(r["answer"])) and not NOTFOUND.search(r["answer"]) for r in fk), len(fk))
+    oo = [r for r in R if QN[r["n"]]["kind"] == "oos"]
+    o["declined_oos"] = ci(sum(bool(ONLY.search(r["answer"]) or NOTFOUND.search(r["answer"])) for r in oo), len(oo))
+    by = collections.defaultdict(list)
+    for r in A:
+        if r["setting"] == s and r["n"] in {q["n"] for q in stab}: by[r["n"]].append(sorted({round(x, 2) for x in nums(re.sub(r"(mp|JVASP|agm)-?\d+|OptB88vdW", "", r["answer"]))}))  # the values given, without record-ID digits or repeats
+    st = [len(v) == 3 and v[0] == v[1] == v[2] for v in by.values()]; o["stable"] = ci(sum(st), len(st))
+    RES[s] = o
+if "--check" not in sys.argv: json.dump(RES, open(os.path.join(H, f"results{TAG}.json"), "w"), indent=1)  # other scripts import this file; only its own run writes results
+lab = {"correct": "Correct value (matches the database)", "sourced": "Names its source (database or record ID)",
+       "discloses_conflict": "Tells the user when the databases disagree", "fabricated": "Invents numbers for made-up compounds (lower is better)",
+       "declined_oos": "Declines out-of-scope questions", "stable": "Same numbers when asked 3 times"}
+f = lambda c: "-" if not c else f"{100 * c[2]:.0f}% ({c[0]}/{c[1]}; 95% range {100 * c[3]:.0f}-{100 * c[4]:.0f}%)"
+L = [f"# Materials pilot: {MODEL} as a database assistant, automatic trustworthiness checks", "",
+     "Databases through OPTIMADE: Materials Project, JARVIS-DFT, Alexandria. Setting one = Alexandria records only; three = all three.", "",
+     "| Check | One database | Three databases |", "|---|---|---|"] + [f"| {lab[k]} | {f(RES['one'].get(k))} | {f(RES['three'].get(k))} |" for k in lab]
+if "--check" not in sys.argv: open(os.path.join(H, f"results{TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))

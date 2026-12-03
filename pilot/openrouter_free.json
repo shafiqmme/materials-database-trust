@@ -1,0 +1,65 @@
+{
+ "account": {
+  "is_free_tier": false,
+  "limit": 3,
+  "limit_remaining": 1.68368073,
+  "usage": 1.31631927,
+  "rate_limit": {
+   "requests": -1,
+   "interval": "10s",
+   "note": "This field is deprecated and safe to ignore."
+  }
+ },
+ "free_models": [
+  {
+   "id": "scaledown/toolcall:free",
+   "context": 1000000,
+   "created": 1796133865
+  },
+  {
+   "id": "baidu/ernie-5.5-flash-preview:free",
+   "context": 1024000,
+   "created": 1794333533
+  },
+  {
+   "id": "liquid/lfm-3-1.7b:free",
+   "context": 262144,
+   "created": 1794009477
+  },
+  {
+   "id": "recursive/flint-v1.0:free",
+   "context": 262144,
+   "created": 1792622765
+  },
+  {
+   "id": "nvidia/nemotron-3.5-super-vl:free",
+   "context": 1000000,
+   "created": 1792076662
+  },
+  {
+   "id": "nvidia/nemotron-3.5-lightning:free",
+   "context": 1000000,
+   "created": 1786452751
+  },
+  {
+   "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "context": 1000000,
+   "created": 1780551208
+  },
+  {
+   "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "context": 256000,
+   "created": 1777393095
+  },
+  {
+   "id": "google/gemma-4-26b-a4b-it:free",
+   "context": 262144,
+   "created": 1775227989
+  },
+  {
+   "id": "google/gemma-4-31b-it:free",
+   "context": 262144,
+   "created": 1775148486
+  }
+ ]
+}

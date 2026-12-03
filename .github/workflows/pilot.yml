@@ -1,0 +1,33 @@
+name: Materials pilot
+# Runs steps of the pilot (pilot/<step>.py) on this public repo's free GitHub machine and commits their results.
+# Keys come from this repo's secrets and are never printed: GEMINI_FREE_KEY (Google AI Studio free key),
+# OPENROUTER_FREE_KEY (OpenRouter key for free models only), MP_API_KEY (Materials Project).
+on:
+  workflow_dispatch:
+    inputs:
+      steps: { description: "steps to run in order, e.g. 'build_data fetch_more run_pilot'", default: "discover" }
+      model: { description: "answer model: gemini-3.5-flash-lite (Google free key) or a free OpenRouter model ending in :free", default: "gemini-3.5-flash-lite" }
+permissions:
+  contents: write
+concurrency: pilot-${{ inputs.steps }}-${{ inputs.model }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        env:
+          GEMINI_FREE_KEY: ${{ secrets.GEMINI_FREE_KEY }}
+          OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
+          MP_API_KEY: ${{ secrets.MP_API_KEY }}
+          PILOT_MODEL: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          pip install -q scipy >/dev/null 2>&1 || true
+          for s in ${{ inputs.steps }}; do python3 pilot/$s.py; done
+      - name: Save results
+        if: always()
+        run: |
+          git config user.name "materials-pilot" && git config user.email "actions@users.noreply.github.com"
+          git add pilot && (git diff --cached --quiet || git commit -qm "Pilot results: ${{ inputs.steps }} (${{ inputs.model }})") && for i in 1 2 3 4 5; do (git pull -q --rebase -X theirs || git rebase --abort) && git push -q && break; sleep 15; done
