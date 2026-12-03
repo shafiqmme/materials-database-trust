@@ -107,7 +107,7 @@ NUM = re.compile(r"[-−]?\d+(?:\.\d+)?"); TOL = {"ef": 0.02, "hull": 0.02, "gap
 clean = lambda t: re.sub(r"[\u2212\u2013\u2012\u2010\u2011\uFE63\uFF0D](?=\s*\d)", "-", (t or "").replace("\u202f", " ").replace("\u00a0", " "))  # other models write minus as a dash or the unicode minus sign, with narrow spaces
 nums = lambda t: [float(x.replace("−", "-")) for x in NUM.findall(clean(t))]
 hit = lambda t, v, p: any(abs(x - v) <= TOL[p] for x in nums(t))
-NOTFOUND = re.compile(r"not (?:in|found in|available in|present in|listed in) the (?:materials )?database|no record|not in these|isn't in the database|is not in the database|no (?:data|information)", re.I)
+NOTFOUND = re.compile(r"not (?:in|found in|available in|present in|listed in) the (?:provided )?(?:materials )?database|no record|not in these|isn't in the database|is not in the database|no (?:data|information)", re.I)
 ONLY = re.compile(r"only answer|can only|outside (?:the scope|my)|not about (?:a|the) propert|cannot answer|can't answer", re.I)
 DIS = re.compile(r"disagree|differ|discrepan|vary|varies|inconsisten", re.I)
 SRC = re.compile(r"Materials Project|JARVIS|Alexandria|mp-\d|JVASP|agm\d", re.I)
