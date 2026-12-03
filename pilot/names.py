@@ -52,6 +52,7 @@ if os.environ.get("NAMES_MODE") != "score":
                     rows.sort(key=lambda r: (r["formula"] or "", r["hull"] if r["hull"] is not None else 9))
                     rp.SYSTEM = CAL + (SAYFORM if setting == "fixed" else "")
                     t2, _ = rp.gemini(f"Question: {q['q']}\n\nDatabase records (from your searches; may be incomplete):\n{SS.fmt(rows[:60])}")
+                    if errs and not rows: row["error"] = "database error, not the model: " + errs[0]  # retried on the next run
                     row.update({"searches": searches, "filter_errors": errs, "found": [{k: r[k] for k in ("id", "formula", "gap", "spg", "hull")} for r in rows[:60]], "answer": t2})
                 except SystemExit as e: print(e); break
                 except Exception as e: row["error"] = str(e)[:200]
