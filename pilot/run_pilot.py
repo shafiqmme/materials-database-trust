@@ -76,9 +76,9 @@ def gemini(user):
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")[:200]
             if e.code == 429 and "per day" in msg.lower(): raise SystemExit("daily free limit reached: " + msg)
-            if e.code in (429, 500, 503): time.sleep(30 * (t + 1)); continue
+            if e.code in (429, 500, 503): last = f"HTTP {e.code}: {msg}"; print("retry", last[:160], flush=True); time.sleep(30 * (t + 1)); continue
             raise RuntimeError(f"HTTP {e.code}: {msg}")
-    raise RuntimeError("kept failing")
+    raise RuntimeError("kept failing; last " + last[:160])
 
 # ---------------- the question set ----------------
 random.seed(20261202)
