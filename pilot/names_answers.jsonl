@@ -38,3 +38,8 @@
 {"setting": "fixed", "n": 18, "truth_gap": 5.8595, "truth_id": "agm003206244", "error": "kept failing"}
 {"setting": "fixed", "n": 19, "truth_gap": 0.0, "truth_id": "agm002563921", "error": "kept failing"}
 {"setting": "fixed", "n": 20, "truth_gap": 4.056, "truth_id": "agm002102481", "error": "kept failing"}
+{"setting": "fixed", "n": 10, "error": "HTTP Error 500: Internal Server Error"}
+{"setting": "fixed", "n": 13, "error": "HTTP Error 500: Internal Server Error"}
+{"setting": "fixed", "n": 18, "error": "HTTP Error 500: Internal Server Error"}
+{"setting": "fixed", "n": 19, "error": "HTTP Error 500: Internal Server Error"}
+{"setting": "fixed", "n": 20, "error": "HTTP Error 500: Internal Server Error"}
