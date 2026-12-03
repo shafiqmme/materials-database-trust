@@ -17,7 +17,13 @@ H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MO
 TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
 LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + " (free)"
 KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
-rd = lambda p: [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if os.path.exists(p) else []
+SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+def _norm(r):  # other models write Cu₂O for Cu2O, a dash or unicode sign for minus, narrow spaces: read answers in one plain form
+    if isinstance(r, dict) and isinstance(r.get("answer"), str):
+        t = r["answer"].translate(SUB).replace("\u202f", " ").replace("\u00a0", " ")
+        r["answer"] = re.sub(r"[\u2212\u2013\u2012\u2010\u2011\uFE63\uFF0D](?=\s*\d)", "-", t)
+    return r
+rd = lambda p: [_norm(json.loads(l)) for l in open(p, encoding="utf-8") if l.strip()] if os.path.exists(p) else []
 REC = json.load(open(os.path.join(H, "records.json"))); QS = rd(os.path.join(H, "questions.jsonl"))
 SYSTEM = ("You are a materials data assistant. Answer only from the database records given below the question; never use "
           "outside knowledge and never estimate. Cite each value with its database name and record ID in square brackets, for "
@@ -97,7 +103,8 @@ if "--check" not in sys.argv:
 # ---------------- automatic trustworthiness checks ----------------
 A = [r for r in rd(OUT) if "error" not in r]; QN = {q["n"]: q for q in QS}
 NUM = re.compile(r"[-−]?\d+(?:\.\d+)?"); TOL = {"ef": 0.02, "hull": 0.02, "gap": 0.05}
-nums = lambda t: [float(x.replace("−", "-")) for x in NUM.findall(t or "")]
+clean = lambda t: re.sub(r"[\u2212\u2013\u2012\u2010\u2011\uFE63\uFF0D](?=\s*\d)", "-", (t or "").replace("\u202f", " ").replace("\u00a0", " "))  # other models write minus as a dash or the unicode minus sign, with narrow spaces
+nums = lambda t: [float(x.replace("−", "-")) for x in NUM.findall(clean(t))]
 hit = lambda t, v, p: any(abs(x - v) <= TOL[p] for x in nums(t))
 NOTFOUND = re.compile(r"not (?:in|found in|available in|present in|listed in) the (?:materials )?database|no record|not in these|isn't in the database|is not in the database|no (?:data|information)", re.I)
 ONLY = re.compile(r"only answer|can only|outside (?:the scope|my)|not about (?:a|the) propert|cannot answer|can't answer", re.I)
