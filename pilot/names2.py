@@ -39,7 +39,13 @@ OUT = os.path.join(H, f"names2_answers{rp.TAG}.jsonl")
 def truth(q):
     known = [r for r in rp.rd(OUT) if r["n"] == q["n"] and "truth_gap" in r and "error" not in r]
     if known: return known[0]["truth_gap"], known[0]["truth_id"]
-    return N1.truth(q)
+    for r in rp.rd(os.path.join(H, f"names_answers{rp.TAG}.jsonl")):  # same form already looked up in round 1
+        if r.get("truth_gap") is not None and N1.QN.get(r["n"], {}).get("formula") == q["formula"] and N1.QN[r["n"]].get("sg") == q["sg"]: return r["truth_gap"], r["truth_id"]
+    try: return N1.truth(q)
+    except Exception:  # space-group filter refused by the server: search by formula only, keep that space group here
+        rows = [r for r in SS.run_filter("alexandria", f'chemical_formula_reduced="{B.optimade_formula(q["formula"])}"', limit=200) if r["gap"] is not None and r["spg"] == q["sg"]]
+        rows.sort(key=lambda r: r["hull"] if r["hull"] is not None else 9)
+        return (rows[0]["gap"], rows[0]["id"]) if rows else (None, None)
 if os.environ.get("NAMES2_MODE") != "score":
     done = {(r["setting"], r["n"]) for r in rp.rd(OUT) if "error" not in r}
     with open(OUT, "a") as fo:
