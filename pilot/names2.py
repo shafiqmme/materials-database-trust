@@ -46,6 +46,10 @@ def truth(q):
         rows = [r for r in SS.run_filter("alexandria", f'chemical_formula_reduced="{B.optimade_formula(q["formula"])}"', limit=200) if r["gap"] is not None and r["spg"] == q["sg"]]
         rows.sort(key=lambda r: r["hull"] if r["hull"] is not None else 9)
         return (rows[0]["gap"], rows[0]["id"]) if rows else (None, None)
+def alexandria_up():  # one cheap search; no model call is made while the database is down
+    try: SS.run_filter("alexandria", f'chemical_formula_reduced="{B.optimade_formula("MgO")}" AND _alexandria_space_group=225', limit=5); return True
+    except Exception as e: print("Alexandria is not answering (" + str(e)[:80] + "); skipping this run."); return False
+if os.environ.get("NAMES2_MODE") != "score" and not alexandria_up(): os.environ["NAMES2_MODE"] = "score"
 if os.environ.get("NAMES2_MODE") != "score":
     done = {(r["setting"], r["n"]) for r in rp.rd(OUT) if "error" not in r}
     with open(OUT, "a") as fo:
