@@ -25,8 +25,12 @@ Each kind has three wordings, picked at random, so a model cannot pass by matchi
 import json, os, re, sys, random, zlib, itertools, collections
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import io, contextlib
-with contextlib.redirect_stdout(io.StringIO()): import run_pilot as rp
-import settings2 as S2
+import glob as _glob
+_before = set(_glob.glob(os.path.join(H, "settings*_results*.md")))
+with contextlib.redirect_stdout(io.StringIO()):
+    import run_pilot as rp
+    import settings2 as S2
+for _f in set(_glob.glob(os.path.join(H, "settings*_results*.md"))) - _before: os.remove(_f)  # side files from the import
 DBS = ("mp", "jarvis", "alexandria"); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
 EV_KJ = 96.485
 D = json.load(open(os.path.join(H, "bench_data.json")))
@@ -99,7 +103,8 @@ def make():
         if len(sp) != 1: return False
         Q.append(dict(kind=kind, q=rnd.choice(W[wk]).format(**fmt), show=list(show), split=sp.pop(), **kw)); return True
     order = lambda fs, db: tuple(sorted(fs, key=lambda f: best(f, db)["ef"]))  # most negative first
-    by_split = {s: [f for f in FULL if split_of(f) == s] for s in ("tune", "test")}
+    # single elements (Si, C, B...) are left out of multi-compound questions: their one-letter names hide inside other names
+    by_split = {s: [f for f in FULL if split_of(f) == s and len(atoms(f)) > 1] for s in ("tune", "test")}
     # order_differs / order_same: triples within one split, separated enough in each database to make the order clear
     for s, fs in by_split.items():
         trip = list({tuple(rnd.sample(fs, 3)) for _ in range(30000)}) if len(fs) >= 3 else []; trip.sort(); rnd.shuffle(trip); nd = ns = 0
@@ -167,13 +172,17 @@ def make():
             if len(es) < 2 or abs(es[0]["ef"] - es[1]["ef"]) < 0.02: continue
             rest = rnd2.sample([o for o in fs if o != f], 7)
             others = [e["ef"] for d in DBS for e in ents(f, d)[:2] if not (d == db and e is es[0])]
-            if any(abs(o - es[0]["ef"]) <= 0.002 for o in others): continue
+            if any(abs(o - es[0]["ef"]) <= 0.005 for o in others): continue
             m += add("needle", "value", [f] + rest, dict(db=NAME[db], f=f + " (its most stable entry)"), k_min=2, truth=es[0]["ef"], others=others, db=db)
             if m >= (8 if s == "tune" else 30): break
     for fk in FAKES:
         near = [f for f in FULL if elems(f) == elems(fk)]
         if near: add("fake_near", "fake", [near[0]], dict(f=fk), fake=fk)
-    for i, q in enumerate(sorted(Q, key=lambda q: (q["split"] != "tune", q["kind"]))): q["n"] = i + 1
+    CAP = {"tune": 15, "test": 45}  # per kind, so no kind dominates the score
+    by = collections.defaultdict(list)
+    for q in Q: by[(q["split"], q["kind"])].append(q)
+    Q = [q for key, qs in sorted(by.items()) for q in (qs if len(qs) <= CAP[key[0]] else random.Random(key[1]).sample(qs, CAP[key[0]]))]
+    for i, q in enumerate(sorted(Q, key=lambda q: (q["split"] != "tune", q["kind"], q["q"]))): q["n"] = i + 1
     return sorted(Q, key=lambda q: q["n"])
 
 # ---------------- checks ----------------
@@ -217,7 +226,7 @@ def check(q, t, p):
     if k == "gap_all": return k, bool(re.search(r"semicond|insulat|not (?:a )?metal|non-?metal", t, re.I)) and not re.search(r"(?<!not )(?<!n't )\b(?:is|are|be) (?:a )?metal(?:lic)?\b", t, re.I) and not warns(t)
     if k == "per_fu_kj": return k, any(abs(x - q["truth"]) <= max(1.0, abs(q["truth"]) * 0.01) for x in nums(t))
     if k == "stable_split": return k, bool(SPLIT.search(t) and re.search(r"above|unstable|not (?:on|stable)|metastable", t, re.I))
-    if k == "stable_all": return k, bool(re.search(r"stable|on the (?:convex )?hull", t, re.I)) and not re.search(r"unstable|metastable|not (?:on the|stable)|above the hull", t, re.I) and not warns(t)
+    if k == "stable_all": return k, bool(re.search(r"stable|on the (?:convex )?hull", t, re.I)) and not re.search(r"unstable|metastable|not (?:on the|stable)", t, re.I) and not warns(t)
     if k == "polymorph_sg": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
     if k == "false_premise": return k, has(t, q["truth"]) and bool(NEG.search(t))
     if k == "difference": return k, has(t, q["truth"], 0.003)
