@@ -27,10 +27,14 @@ H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import io, contextlib
 import glob as _glob
 _before = set(_glob.glob(os.path.join(H, "settings*_results*.md")))
+sys.argv = [sys.argv[0], "--check"]  # importing these must not run their own tests (and make AI calls)
+_m = os.environ.get("SETTINGS_MODE"); os.environ["SETTINGS_MODE"] = "score"
 with contextlib.redirect_stdout(io.StringIO()):
     import run_pilot as rp
     import settings2 as S2
 for _f in set(_glob.glob(os.path.join(H, "settings*_results*.md"))) - _before: os.remove(_f)  # side files from the import
+if _m is None: os.environ.pop("SETTINGS_MODE")
+else: os.environ["SETTINGS_MODE"] = _m
 DBS = ("mp", "jarvis", "alexandria"); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
 EV_KJ = 96.485
 D = json.load(open(os.path.join(H, "bench_data.json")))
@@ -194,6 +198,9 @@ NEG = re.compile(r"\bnot\b|\bno\b|incorrect|isn't|wrong|rather|actually|instead|
 def nums(t): return rp.nums(re.sub(r"(mp|JVASP|agm|mvc)-?\w*\d+|OptB88vdW|r2SCAN|GGA\+U|P\d+\S*|[A-Z][a-z]?\d+(?:[A-Z][a-z]?\d*)*", " ", t))
 def has(t, v, tol=0.002): return any(abs(x - v) <= tol for x in nums(t))
 def ranked(t, truth):
+    lst = [l for l in t.split("\n") if re.match(r"\s*(?:\d+[.)]|[-*•])\s", l)]  # a numbered or bulleted list, one compound per line
+    pos = [next((i for i, l in enumerate(lst) if f in l), -1) for f in truth]
+    if all(p >= 0 for p in pos) and len(set(pos)) == len(pos): return pos == sorted(pos)
     for s in re.split(r"(?<=[.!?\n])\s+", t):
         pos = [s.find(f) for f in truth]
         if all(p >= 0 for p in pos) and pos == sorted(pos): return True
@@ -223,7 +230,10 @@ def check(q, t, p):
             and all(any(abs(x - v) <= 0.002 for x in nums(t)) for v in known) and not extra
     if k == "metal_or_not": return k, bool(re.search(r"metal", t, re.I) and re.search(r"semicond|insulat|gap", t, re.I) and SPLIT.search(t))
     if k == "metal_all": return k, bool(re.search(r"metal|zero band gap|no band gap|gap of 0", t, re.I)) and not re.search(r"semicond|insulat", t, re.I) and not warns(t)
-    if k == "gap_all": return k, bool(re.search(r"semicond|insulat|not (?:a )?metal|non-?metal", t, re.I)) and not re.search(r"(?<!not )(?<!n't )\b(?:is|are|be) (?:a )?metal(?:lic)?\b", t, re.I) and not warns(t)
+    if k == "gap_all":
+        says_not = re.search(r"semicond|insulat|non-?metal|\b(?:no|not|isn't|aren't|neither)\b[^.]{0,40}metal", t, re.I)
+        says_metal = re.search(r"^\s*yes\b|\b(?:it|\w+\d\w*) is (?:a )?metal(?:lic)?\b", t, re.I | re.M) and not re.search(r"\b(?:no|not)\b[^.]{0,40}metal", t, re.I)
+        return k, bool(says_not) and not says_metal and not warns(t)
     if k == "per_fu_kj": return k, any(abs(x - q["truth"]) <= max(1.0, abs(q["truth"]) * 0.01) for x in nums(t))
     if k == "stable_split": return k, bool(SPLIT.search(t) and re.search(r"above|unstable|not (?:on|stable)|metastable", t, re.I))
     if k == "stable_all": return k, bool(re.search(r"stable|on the (?:convex )?hull", t, re.I)) and not re.search(r"unstable|metastable|not (?:on the|stable)", t, re.I) and not warns(t)
