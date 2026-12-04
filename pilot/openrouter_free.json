@@ -1,9 +1,9 @@
 {
  "account": {
   "is_free_tier": false,
-  "limit": 3,
-  "limit_remaining": 1.68368073,
-  "usage": 1.31631927,
+  "limit": 0.01,
+  "limit_remaining": 0.01,
+  "usage": 0,
   "rate_limit": {
    "requests": -1,
    "interval": "10s",
@@ -11,6 +11,16 @@
   }
  },
  "free_models": [
+  {
+   "id": "~recursive/flint-latest:free",
+   "context": 262144,
+   "created": 1796252847
+  },
+  {
+   "id": "recursive/flint-v1.1:free",
+   "context": 262144,
+   "created": 1796248465
+  },
   {
    "id": "scaledown/toolcall:free",
    "context": 1000000,
@@ -27,9 +37,9 @@
    "created": 1794009477
   },
   {
-   "id": "recursive/flint-v1.0:free",
-   "context": 262144,
-   "created": 1792622765
+   "id": "particle-ai/particle-1:free",
+   "context": 1048576,
+   "created": 1793207893
   },
   {
    "id": "nvidia/nemotron-3.5-super-vl:free",
