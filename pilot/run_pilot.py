@@ -73,7 +73,7 @@ def codex(user):
     prompt = (SYSTEM + "\n\nAnswer directly in plain text. Do not run commands or open files: everything you need is in this message.\n\n" + user)
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "reply.txt")
-        cmd = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--json", "--color", "never",
+        cmd = ["codex", "exec", "--skip-git-repo-check"] + ([] if os.environ.get("PILOT_RUN") == "smoke" else ["--ephemeral"]) + [ "--sandbox", "read-only", "--json", "--color", "never",
                "-c", 'cli_auth_credentials_store="file"', "-c", 'model_reasoning_effort="low"', "-o", out]
         if ":" in MODEL: cmd += ["-m", MODEL.split(":", 1)[1]]
         last = ""
@@ -89,7 +89,11 @@ def codex(user):
             u["model"] = m.group(1) if m else "unknown"
             if os.environ.get("PILOT_RUN") == "smoke":  # which kinds of events and notes the tool gives (no answer text, no sign-in)
                 print("events:", sorted({json.loads(l).get("type", "?") for l in r.stdout.splitlines() if l.startswith("{")}))
-                print("stderr lines:", [l[:80] for l in (r.stderr or "").splitlines() if re.search(r"model|provider|reasoning", l, re.I)][:6])
+                import glob as _g
+                for f in _g.glob(os.path.join(os.environ.get("CODEX_HOME", ""), "**", "*"), recursive=True):
+                    if os.path.isfile(f) and not f.endswith("auth.json"):  # never the sign-in file
+                        found = sorted(set(re.findall(r'"(?:model|slug|default_model)"\s*:\s*"([^"]{1,40})"', open(f, errors="replace").read())))[:12]
+                        if found: print("in", os.path.basename(f), found)
             text = open(out, encoding="utf-8").read().strip() if os.path.exists(out) else ""
             if r.returncode == 0 and text:
                 u["credits_est"] = round((max(0, u["input_tokens"] - u["cached_input_tokens"]) * 100 + u["cached_input_tokens"] * 10 + u["output_tokens"] * 500) / 1e6, 3)
