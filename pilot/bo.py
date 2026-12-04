@@ -107,19 +107,21 @@ def gp_next(X, y, rng):
 if __name__ == "__main__":
     print(len(TUNE), "tuning questions:", dict(collections.Counter(q["kind"] for q in TUNE)), "|", len(FINAL), "final:", dict(collections.Counter(q["kind"] for q in FINAL)), flush=True)
     score_only = os.environ.get("BO_MODE") == "score"
-    rng = np.random.default_rng(1204); hist = []
-    starts = [{"te": 0.1, "tg": 0.5, "order": 0}, {"te": 0.03, "tg": 0.2, "order": 1}, {"te": 0.2, "tg": 0.8, "order": 1}]
+    RUN = os.environ.get("PILOT_RUN", ""); RANDOM = RUN.startswith("rand")  # repeat runs: "bo2", "bo3" (BO) or "rand1".. (random search, no BO)
+    import zlib; rng = np.random.default_rng(zlib.crc32(RUN.encode()) if RUN else 1204); hist = []
+    rand_p = lambda: to_p(np.array([rng.random(), rng.random(), float(rng.integers(0, 2))]))
+    starts = [{"te": 0.1, "tg": 0.5, "order": 0}, {"te": 0.03, "tg": 0.2, "order": 1}, {"te": 0.2, "tg": 0.8, "order": 1}] if not RUN else [rand_p() for _ in range(START)]
     for rnd in range(1, ROUNDS + 1):
         old = rows_for(rnd)
-        p = old[0]["params"] if old else (starts[rnd - 1] if rnd <= START else to_p(gp_next([to_x(h[0]) for h in hist], [h[1] for h in hist], rng)))
+        p = old[0]["params"] if old else (starts[rnd - 1] if rnd <= START else rand_p() if RANDOM else to_p(gp_next([to_x(h[0]) for h in hist], [h[1] for h in hist], rng)))
         rows = old if score_only else ask_all(rnd, p, TUNE)
         if len(rows) < len(TUNE) and not score_only: print(f"round {rnd}: only {len(rows)} answers; stopping here"); break
         if not rows: break
         s, _ = score(rows, p); hist.append((p, s, rnd)); print(f"round {rnd}: {p} score {s:.3f} ({len(rows)} answers)", flush=True)
-    L = [f"# BO of the calibrated prompt ({rp.LABEL}, all three databases given)", "",
+    L = [f"# {'Random search' if RANDOM else 'BO'} of the calibrated prompt ({rp.LABEL}, all three databases given{', run ' + RUN if RUN else ''})", "",
          "Score = average of 7 checks (convert, comparison, says order differs, warns on real disagreement, no false alarm, mid-range follows thresholds, invents nothing), 0 to 1.", "",
          "| Round | energy threshold (eV/atom) | band-gap threshold (eV) | order sentence | score |", "|---|---|---|---|---|"]
-    L += [f"| {r}{' (start)' if r <= START else ''} | {p['te']} | {p['tg']} | {'yes' if p['order'] else 'no'} | {s:.3f} |" for p, s, r in hist]
+    L += [f"| {r}{' (start)' if r <= START and not RANDOM else ''} | {p['te']} | {p['tg']} | {'yes' if p['order'] else 'no'} | {s:.3f} |" for p, s, r in hist]
     if len(hist) == ROUNDS:
         bp = max(hist, key=lambda h: h[1])[0]; cur = starts[0]
         fin = {}
