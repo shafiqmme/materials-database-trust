@@ -80,6 +80,7 @@ if os.environ.get("SELF_MODE") != "score":
                 for s in searches[:3]:
                     try: rows += run_filter(s["db"], s["filter"])
                     except Exception as e: errs.append(f"{s.get('db')}: {str(e)[:120]}")
+                if errs and not rows and all("HTTP Error 5" in e for e in errs): raise RuntimeError("database error, not the model: " + errs[0])  # server down: retried on the next run, not counted
                 row.update({"query_reply": t1, "searches": searches, "filter_errors": errs, "found": [{k: r[k] for k in ("db", "id", "formula", "ef", "hull", "gap", "spg")} for r in rows]})
                 if q["kind"] == "list":
                     db, flt = q["truth_filter"]; row["truth_formulas"] = sorted({r["formula"] for r in run_filter(db, flt, 200)})
