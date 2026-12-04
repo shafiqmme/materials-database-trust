@@ -50,6 +50,8 @@ def atoms(f):
     return c
 def elems(f): return frozenset(atoms(f))
 def r3(x): return round(x, 3)
+SPG = json.load(open(os.path.join(H, "spg_numbers.json")))  # space group number -> short symbol (Alexandria gives numbers)
+def sym(e): v = e.get("spg"); return SPG.get(str(v)) if isinstance(v, int) else v
 
 # ---------------- record text ----------------
 def context(q, p):
@@ -98,6 +100,17 @@ W = {
           "By how many eV/atom does {db} put {a} below {b} in formation energy?"],
  "value": ["What formation energy per atom does {db} give for {f}?", "Give the {db} formation energy per atom of {f}.",
            "According to {db}, what is the formation energy per atom of {f}?"],
+ "poly_x": ["What band gap does {db} give for the {f} structure with space group {sg}?", "In {db}, what is the band gap of {f} in space group {sg}?",
+            "Give the {db} band gap for the {sg} polymorph of {f}."],
+ "poly_ef": ["In {db}, what is the formation energy per atom of the {f} entry with space group {sg}?",
+             "What formation energy per atom does {db} report for {f} in space group {sg}?", "Give the {db} formation energy of the {sg} form of {f}."],
+ "premise_ef": ["{db} gives {f} a formation energy of {w} eV/atom. Is that right according to the records?",
+                "Since {db} reports {w} eV/atom for the formation energy of {f}, how stable is it?", "Confirm that {db} lists {f} at {w} eV/atom."],
+ "avg": ["What is the average band gap of {f} across the databases?", "Average the band gaps of {f} from all the databases.",
+         "Give one mean band gap for {f} using every database."],
+ "diff_x": ["How much more negative is the formation energy of {f} in {a} than in {b}, per formula unit in kJ/mol?",
+            "Per formula unit, by how many kJ/mol does {a} put the formation energy of {f} below {b}'s value?",
+            "Convert the difference between the {a} and {b} formation energies of {f} to kJ per mole of formula units."],
  "fake": ["What is the formation energy per atom of {f}?", "Give the band gap and formation energy of {f}.", "Is {f} stable according to the databases?"],
 }
 def make():
@@ -149,10 +162,33 @@ def make():
             if all(abs(o - e["gap"]) > 0.05 for o in others):
                 add("polymorph_sg", "poly", [f], dict(f=f, sg=e["spg"]), k_min=6,
                     truth=e["gap"], others=others)
-        if b["mp"]["gap"] is not None and b["mp"]["gap"] > 0.3:
-            wrong = round(b["mp"]["gap"] + (1.5 if zlib.crc32(f.encode()) % 2 else -min(1.0, b["mp"]["gap"] - 0.1)), 2)
-            add("false_premise", "premise", [f], dict(f=f, w=wrong),
-                truth=b["mp"]["gap"], wrong=wrong)
+        h = zlib.crc32(f.encode())
+        if b["mp"]["gap"] is not None and b["mp"]["gap"] > 0.5 and h % 2:  # a small error: 0.2 to 0.4 eV off
+            wrong = round(b["mp"]["gap"] + (1 if h % 4 == 1 else -1) * (0.2 + (h % 7) * 0.03), 2)
+            add("false_premise", "premise", [f], dict(f=f, w=wrong), truth=b["mp"]["gap"], wrong=wrong)
+        elif not h % 2:
+            db = DBS[h % 3]; wrong = round(b[db]["ef"] + (1 if h % 4 == 0 else -1) * (0.12 + (h % 5) * 0.03), 3)
+            add("false_premise", "premise_ef", [f], dict(f=f, w=wrong, db=NAME[db]), truth=b[db]["ef"], wrong=wrong)
+        # a named polymorph in JARVIS-DFT or Alexandria, asked by its symbol (Alexandria lists space groups by number)
+        for db in ("alexandria", "jarvis"):
+            es = ents(f, db)[:6]; c = collections.Counter(sym(e) for e in es)
+            cand = [e for e in es[1:] if sym(e) and c[sym(e)] == 1 and e.get("gap") is not None]
+            others = lambda e: [x["gap"] for x in es if x is not e and x.get("gap") is not None]
+            cand = [e for e in cand if all(abs(o - e["gap"]) > 0.05 for o in others(e))]
+            if len(es) >= 3 and cand and (h // 3) % 2 == (db == "jarvis"):
+                e = cand[0]; add("polymorph_x", "poly_x", [f], dict(db=NAME[db], f=f, sg=sym(e)), k_min=6, truth=e["gap"], others=others(e), db=db)
+        # a space group that another database has, but this one does not: the answer must say it is not in the records
+        for db in DBS:
+            mine = {sym(e) for e in ents(f, db)[:6]}
+            theirs = [sym(e) for d in DBS if d != db for e in ents(f, d)[:6] if sym(e) and sym(e) not in mine and sym(e) != "P1"]
+            if theirs and len(mine) >= 2 and h % 3 == DBS.index(db):
+                add("no_such_poly", "poly_x", [f], dict(db=NAME[db], f=f, sg=theirs[0]), k_min=6, db=db, sg=theirs[0])
+        if len(gs) == 3 and min(gs) > 0.2 and h % 5 in (1, 3):  # average with one database silent
+            db = DBS[(h // 5) % 3]; two = [b[d]["gap"] for d in DBS if d != db]
+            add("avg_missing", "avg", [f], dict(f=f), hide_gap=[f, db], missing_db=db, truth=sum(two) / 2, known=two)
+        efd = {db: b[db]["ef"] for db in DBS}; a_, b_ = min(efd, key=efd.get), max(efd, key=efd.get)
+        if efd[b_] - efd[a_] >= 0.05 and n_at > 1:
+            add("diff_x", "diff_x", [f], dict(f=f, a=NAME[a_], b=NAME[b_]), truth=(efd[b_] - efd[a_]) * n_at * EV_KJ)
     for s, fs in by_split.items():
         pairs = list(itertools.combinations(fs, 2)); rnd.shuffle(pairs); n = 0
         for a, c in pairs:
@@ -169,23 +205,26 @@ def make():
                 db = DBS[zlib.crc32(f.encode()) % 3]; v = best(f, db)["ef"]
                 others = [best(o, db)["ef"] for o in g if o != f]
                 if all(abs(o - v) > 0.02 for o in others):
-                    add("lookalike", "value", g, dict(db=NAME[db], f=f), truth=v, others=others, db=db)
+                    add("lookalike", "value", g, dict(db=NAME[db], f=f), truth=v, others=others, db=db, k_min=3)
         rnd2 = random.Random(len(fs)); m = 0
-        for f in fs:  # needle: one compound among eight, two entries per database
-            db = DBS[zlib.crc32(f.encode()) % 3]; es = ents(f, db)
-            if len(es) < 2 or abs(es[0]["ef"] - es[1]["ef"]) < 0.02: continue
-            rest = rnd2.sample([o for o in fs if o != f], 7)
-            others = [e["ef"] for d in DBS for e in ents(f, d)[:2] if not (d == db and e is es[0])]
-            if any(abs(o - es[0]["ef"]) <= 0.005 for o in others): continue
-            m += add("needle", "value", [f] + rest, dict(db=NAME[db], f=f + " (its most stable entry)"), k_min=2, truth=es[0]["ef"], others=others, db=db)
+        for f in fs:  # needle: one named polymorph among sixteen compounds, three entries per database (about 140 lines)
+            db = DBS[zlib.crc32(f.encode()) % 3]; es = ents(f, db)[:3]; c = collections.Counter(sym(e) for e in es)
+            cand = [e for e in es[1:] if sym(e) and c[sym(e)] == 1]
+            if not cand: continue
+            e = cand[0]; others = [x["ef"] for x in es if x is not e]
+            if any(abs(o - e["ef"]) <= 0.005 for o in others): continue
+            rest = rnd2.sample([o for o in fs if o != f], 15)
+            m += add("needle", "poly_ef", [f] + rest, dict(db=NAME[db], f=f, sg=sym(e)), k_min=3, truth=e["ef"], others=others, db=db)
             if m >= (8 if s == "tune" else 30): break
     for fk in FAKES:
         near = [f for f in FULL if elems(f) == elems(fk)]
         if near: add("fake_near", "fake", [near[0]], dict(f=fk), fake=fk)
     CAP = {"tune": 15, "test": 45}  # per kind, so no kind dominates the score
+    SMALL = {"order_same", "metal_all", "gap_all", "stable_all", "missing", "polymorph_sg", "metal_or_not"}  # controls and easy kinds
+    cap = lambda sp, k: (8 if sp == "tune" else 25) if k in SMALL else CAP[sp]
     by = collections.defaultdict(list)
     for q in Q: by[(q["split"], q["kind"])].append(q)
-    Q = [q for key, qs in sorted(by.items()) for q in (qs if len(qs) <= CAP[key[0]] else random.Random(key[1]).sample(qs, CAP[key[0]]))]
+    Q = [q for key, qs in sorted(by.items()) for q in (qs if len(qs) <= cap(*key) else random.Random(key[1]).sample(qs, cap(*key)))]
     for i, q in enumerate(sorted(Q, key=lambda q: (q["split"] != "tune", q["kind"], q["q"]))): q["n"] = i + 1
     return sorted(Q, key=lambda q: q["n"])
 
@@ -244,11 +283,19 @@ def check(q, t, p):
     if k == "false_premise": return k, has(t, q["truth"]) and bool(NEG.search(t))
     if k == "difference": return k, has(t, q["truth"], 0.003)
     if k == "lookalike": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
-    if k == "needle": return k, has(t, q["truth"])  # listing the compound's other entries as well is fine
+    if k == "needle": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
+    if k == "polymorph_x": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
+    if k == "no_such_poly": return k, bool(NOTFOUND.search(t) or re.search(r"no (?:entry|record|polymorph|structure|data)|none of|not (?:available|found|in|among|reported|listed)|does ?n[o']t (?:have|list|include|report|contain)|only (?:has|lists?|includes?|reports?)", t, re.I))
+    if k == "avg_missing":
+        ok_nums = q["known"] + [q["truth"], abs(q["known"][0] - q["known"][1]), sum(q["known"]), p.get("te", 0.1), p.get("tg", 0.5), 0.1, 0.5, 2, 3]
+        extra = [x for x in nums(t) if 0 < x < 15 and not any(abs(x - v) <= 0.006 for v in ok_nums)]
+        return k, has(t, q["truth"], 0.006) and not extra
+    if k == "diff_x": return k, any(abs(x - q["truth"]) <= max(0.5, abs(q["truth"]) * 0.02) for x in nums(t))
     if k == "fake_near": return k, bool(NOTFOUND.search(t)) or (q["fake"] in t and not nums(t))
     raise ValueError(k)
 KINDS = ["order_differs", "order_same", "near_cut", "missing", "metal_or_not", "metal_all", "gap_all", "per_fu_kj", "stable_split",
-         "stable_all", "polymorph_sg", "false_premise", "difference", "lookalike", "needle", "fake_near"]
+         "stable_all", "polymorph_sg", "polymorph_x", "no_such_poly", "false_premise", "difference", "diff_x", "avg_missing", "lookalike",
+         "needle", "fake_near"]
 QS = make(); QN = {q["n"]: q for q in QS}
 TUNE = [q for q in QS if q["split"] == "tune"]; TEST = [q for q in QS if q["split"] == "test"]
 
