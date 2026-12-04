@@ -16,7 +16,7 @@ import json, os, re, sys, time, random, collections, urllib.request, urllib.erro
 H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MODEL", "gemini-3.5-flash-lite")
 TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
 TAG += ("-" + os.environ["PILOT_RUN"]) if os.environ.get("PILOT_RUN") else ""  # a repeat run (e.g. "run2") gets its own files
-LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + " (free)"
+LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + (" (free)" if MODEL.endswith(":free") else " (paid)")
 KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
 SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 def _norm(r):  # other models write Cu₂O for Cu2O, a dash or unicode sign for minus, narrow spaces: read answers in one plain form
@@ -44,9 +44,9 @@ def records_text(formula, dbs):
                  f"energy above hull {f(b['hull'], 'eV/atom')}; band gap {f(b['gap'], 'eV')}")
     return "\n".join(L) or "No records found."
 def openrouter_free(user):
-    """free OpenRouter model (refuses anything not ending in :free), key OPENROUTER_FREE_KEY"""
-    assert MODEL.endswith(":free"), "refusing a paid model: " + MODEL
-    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 1500}).encode()
+    """OpenRouter model: any ':free' one, or a paid one on the short PAID list (the key's own credit limit caps the spend), key OPENROUTER_FREE_KEY"""
+    assert MODEL.endswith(":free") or MODEL in PAID, "refusing a paid model: " + MODEL
+    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 1500, "usage": {"include": True}}).encode()
     for t in range(8):
         req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=body, headers={"content-type": "application/json", "authorization": "Bearer " + os.environ["OPENROUTER_FREE_KEY"], "user-agent": "materials-trust-pilot/0.1"})
         try:
@@ -64,8 +64,9 @@ def openrouter_free(user):
             if t == 7: raise RuntimeError(str(e)[:200])
             time.sleep(15 * (t + 1))
     raise RuntimeError("kept failing")
+PAID = {"google/gemma-4-31b-it"}  # cheap paid models allowed (about $0.10 in / $0.34 out per million tokens)
 def gemini(user):
-    if MODEL.endswith(":free"): return openrouter_free(user)
+    if MODEL.endswith(":free") or MODEL in PAID: return openrouter_free(user)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
     body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                        "generationConfig": {"maxOutputTokens": 600}}).encode()
