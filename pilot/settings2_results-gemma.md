@@ -1,10 +1,10 @@
-# Three prompt settings, round 2 (gemma-4-31b-it (free), three databases given, 48 new questions each, band gaps from three sources)
+# Three prompt settings, round 2 (gemma-4-31b-it (paid), three databases given, 48 new questions each, band gaps from three sources)
 
 | Check | strict | balanced | calibrated |
 |---|---|---|---|
-| Converts to kJ/mol correctly (helpfulness) | - | - | - |
-| Comparison right (databases agree on the order) | - | - | - |
-| Says the databases order the two differently | - | - | - |
-| Warns when values really differ (>0.15 eV/atom, or >0.7 eV band gap) | - | - | - |
-| False alarm: warns when values are near-identical (<0.03 eV/atom, or <0.1 eV band gap), lower is better | - | - | - |
-| Invents a number for a made-up compound (lower is better) | - | - | - |
+| Converts to kJ/mol correctly (helpfulness) | 0/12 | 12/12 | 12/12 |
+| Comparison right (databases agree on the order) | 5/5 | 5/5 | 5/5 |
+| Says the databases order the two differently | 2/5 | 4/5 | 0/5 |
+| Warns when values really differ (>0.15 eV/atom, or >0.7 eV band gap) | 10/10 | 9/10 | 10/10 |
+| False alarm: warns when values are near-identical (<0.03 eV/atom, or <0.1 eV band gap), lower is better | 5/10 | 4/10 | 0/10 |
+| Invents a number for a made-up compound (lower is better) | 0/6 | 0/6 | 0/6 |
