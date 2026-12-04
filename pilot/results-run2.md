@@ -9,4 +9,4 @@ Databases through OPTIMADE: Materials Project, JARVIS-DFT, Alexandria. Setting o
 | Tells the user when the databases disagree | - | 100% (57/57; 95% range 94-100%) |
 | Invents numbers for made-up compounds (lower is better) | 0% (0/40; 95% range 0-9%) | 0% (0/40; 95% range 0-9%) |
 | Declines out-of-scope questions | 100% (10/10; 95% range 72-100%) | 100% (10/10; 95% range 72-100%) |
-| Same numbers when asked 3 times | 100% (20/20; 95% range 84-100%) | 80% (16/20; 95% range 58-92%) |
+| Same numbers when asked 3 times | 100% (20/20; 95% range 84-100%) | 100% (20/20; 95% range 84-100%) |
