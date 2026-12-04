@@ -36,19 +36,22 @@ def score(rows, p):
     for r in rows: k, ok = B.check(B.QN[r["n"]], r["answer"], p); R[k][0] += ok; R[k][1] += 1
     return sum(R[k][0] / R[k][1] for k in R) / max(1, len(R)), R
 
-if SMOKE:
-    Qs = [q for k in B.KINDS for q in [x for x in B.TEST if x["kind"] == k][:2]]
-    rows = ask("smoke", BEST, Qs)
-    for r in rows:
-        q = B.QN[r["n"]]; k, ok = B.check(q, r["answer"], BEST)
-        print(f"{k:14s} {'pass' if ok else 'FAIL'} | {r['answer'][:220]!r}")
-    sys.exit(0)
+def main():
+    if SMOKE:
+        Qs = [q for k in B.KINDS for q in [x for x in B.TEST if x["kind"] == k][:2]]
+        rows = ask("smoke", BEST, Qs)
+        for r in rows:
+            q = B.QN[r["n"]]; k, ok = B.check(q, r["answer"], BEST)
+            print(f"{k:14s} {'pass' if ok else 'FAIL'} | {r['answer'][:220]!r}")
+        return
 
-res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in (("old", OLD), ("best", BEST))}
-L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
-     f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}.",
-     "Score = average over kinds of the share answered right.", "", "| Kind | old | best |", "|---|---|---|"]
-for k in B.KINDS:
-    L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t in ("old", "best")) + " |")
-L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t in ("old", "best")) + " |")
-open(os.path.join(H, f"bench_results{rp.TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
+    res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in (("old", OLD), ("best", BEST))}
+    L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
+         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}.",
+         "Score = average over kinds of the share answered right.", "", "| Kind | old | best |", "|---|---|---|"]
+    for k in B.KINDS:
+        L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t in ("old", "best")) + " |")
+    L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t in ("old", "best")) + " |")
+    open(os.path.join(H, f"bench_results{rp.TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
+
+if __name__ == "__main__": main()
