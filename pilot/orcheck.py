@@ -1,6 +1,6 @@
 """Which free (:free) OpenRouter models exist now, and which daily free limit this account has. No model calls, no cost."""
 import json, os, urllib.request
-H = os.path.dirname(os.path.abspath(__file__)); K = os.environ.get("OPENROUTER_API_KEY", "")
+H = os.path.dirname(os.path.abspath(__file__)); K = os.environ.get("OPENROUTER_FREE_KEY") or os.environ.get("OPENROUTER_API_KEY", "")
 get = lambda u, auth=True: json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"Authorization": f"Bearer {K}"} if auth else {}), timeout=60))
 key = get("https://openrouter.ai/api/v1/key").get("data", {})
 info = {k: key.get(k) for k in ("is_free_tier", "limit", "limit_remaining", "usage", "rate_limit")}
