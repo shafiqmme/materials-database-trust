@@ -1,4 +1,4 @@
-# Harder benchmark: old prompt vs best BO setting (gemma-4-31b-it (paid))
+# Harder benchmark, version 1 (questions in bench_questions_v1.jsonl): old prompt vs best BO setting (gemma-4-31b-it (paid))
 
 601 test questions (473 compounds with data in all three databases). Best = run bo6c setting {'k': 1, 'details': 1, 'temp': 0.64, 'style': 0, 'te': 0.12, 'tg': 0.64}.
 Score = average over kinds of the share answered right. Re-scored with checks corrected after reading the first answers (bench_score.py).
