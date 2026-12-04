@@ -17,6 +17,20 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: ${{ startsWith(inputs.model, 'codex') }}
+        with: { node-version: "22" }
+      - name: Set up Codex (model 'codex' uses the owner's ChatGPT sign-in, secret CODEX_AUTH_JSON; never printed)
+        if: ${{ startsWith(inputs.model, 'codex') }}
+        env:
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          CODEX_HOME: ${{ runner.temp }}/codex-home
+        run: |
+          npm install -g --silent @openai/codex@0.172.0
+          if [ -z "$CODEX_AUTH_JSON" ]; then echo "The CODEX_AUTH_JSON secret is missing."; exit 1; fi
+          mkdir -p "$CODEX_HOME" && chmod 700 "$CODEX_HOME"
+          printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json" && chmod 600 "$CODEX_HOME/auth.json"
+          echo "Codex sign-in: OK"
       - name: Run
         env:
           GEMINI_FREE_KEY: ${{ secrets.GEMINI_FREE_KEY }}
@@ -24,6 +38,7 @@ jobs:
           MP_API_KEY: ${{ secrets.MP_API_KEY }}
           PILOT_MODEL: ${{ inputs.model }}
           PILOT_RUN: ${{ inputs.run }}
+          CODEX_HOME: ${{ runner.temp }}/codex-home
         run: |
           set -euo pipefail
           pip install -q scipy >/dev/null 2>&1 || true
@@ -33,3 +48,6 @@ jobs:
         run: |
           git config user.name "materials-pilot" && git config user.email "actions@users.noreply.github.com"
           git add pilot && (git diff --cached --quiet || git commit -qm "Pilot results: ${{ inputs.steps }} (${{ inputs.model }})") && for i in 1 2 3 4 5; do (git pull -q --rebase -X theirs || git rebase --abort) && git push -q && break; sleep 15; done
+      - name: Remove the Codex sign-in from this machine
+        if: ${{ always() }}
+        run: rm -rf "${{ runner.temp }}/codex-home"

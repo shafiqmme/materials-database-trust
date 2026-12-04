@@ -16,7 +16,7 @@ import json, os, re, sys, time, random, collections, urllib.request, urllib.erro
 H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MODEL", "gemini-3.5-flash-lite")
 TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
 TAG += ("-" + os.environ["PILOT_RUN"]) if os.environ.get("PILOT_RUN") else ""  # a repeat run (e.g. "run2") gets its own files
-LABEL = "Gemini 3.5 Flash-Lite" if not TAG else MODEL.split("/")[-1].replace(":free", "") + (" (free)" if MODEL.endswith(":free") else " (paid)")
+LABEL = ("GPT via Codex (ChatGPT credits)" if MODEL.startswith("codex") else "Gemini 3.5 Flash-Lite") if not TAG or MODEL.startswith("codex") else MODEL.split("/")[-1].replace(":free", "") + (" (free)" if MODEL.endswith(":free") else " (paid)")
 KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
 SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 def _norm(r):  # other models write Cu₂O for Cu2O, a dash or unicode sign for minus, narrow spaces: read answers in one plain form
@@ -66,7 +66,35 @@ def openrouter_free(user):
             time.sleep(15 * (t + 1))
     raise RuntimeError("kept failing")
 PAID = {"google/gemma-4-31b-it"}  # cheap paid models allowed (about $0.10 in / $0.34 out per million tokens)
+def codex(user):
+    """GPT through OpenAI's Codex tool, signed in with the owner's ChatGPT account (its plan credits, not an API key).
+    The sign-in file sits in CODEX_HOME outside the repo and is never printed. No temperature setting exists here."""
+    import subprocess, tempfile
+    prompt = (SYSTEM + "\n\nAnswer directly in plain text. Do not run commands or open files: everything you need is in this message.\n\n" + user)
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "reply.txt")
+        cmd = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--json", "--color", "never",
+               "-c", 'cli_auth_credentials_store="file"', "-c", 'model_reasoning_effort="low"', "-o", out]
+        if ":" in MODEL: cmd += ["-m", MODEL.split(":", 1)[1]]
+        last = ""
+        for t in range(3):
+            r = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, cwd=d, timeout=600)
+            u = {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}
+            for line in r.stdout.splitlines():
+                try: ev = json.loads(line)
+                except Exception: continue
+                if isinstance(ev, dict) and isinstance(ev.get("usage"), dict) and str(ev.get("type", "")).endswith("completed"):
+                    for k in u: u[k] += int(ev["usage"].get(k) or 0)
+            text = open(out, encoding="utf-8").read().strip() if os.path.exists(out) else ""
+            if r.returncode == 0 and text:
+                u["credits_est"] = round((max(0, u["input_tokens"] - u["cached_input_tokens"]) * 100 + u["cached_input_tokens"] * 10 + u["output_tokens"] * 500) / 1e6, 3)
+                return text, u
+            last = re.sub(r"\s+", " ", (r.stderr or "")[-300:])
+            if re.search(r"401|unauthori[sz]ed|not logged in|refresh token|usage limit|credits", last, re.I): raise SystemExit("codex stopped: " + last[:200])
+            time.sleep(20 * (t + 1))
+        raise RuntimeError("codex kept failing: " + last[:200])
 def gemini(user):
+    if MODEL.startswith("codex"): return codex(user)
     if MODEL.endswith(":free") or MODEL in PAID: return openrouter_free(user)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
     body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
