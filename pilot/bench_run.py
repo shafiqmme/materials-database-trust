@@ -1,0 +1,54 @@
+"""Harder benchmark, baseline: the old prompt vs the best BO setting from Gemma (run bo6c) on the TEST questions.
+
+Each question is asked once per prompt. A run named "smoke" asks 2 questions of each kind with the best prompt only.
+Writes bench_answers{TAG}.jsonl and bench_results{TAG}.md (score per kind, and the average over kinds).
+"""
+import json, os, sys, time, collections, glob
+H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
+before = set(glob.glob(os.path.join(H, "settings*_results*.md")))
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import bench as B
+    import bo6 as S
+for f in set(glob.glob(os.path.join(H, "settings*_results*.md"))) - before: os.remove(f)  # empty side files from the imports
+rp = B.rp
+OLD = {"k": 1, "details": 1, "temp": None, "style": 0, "te": 0.1, "tg": 0.5, "order": 0}
+BEST = {"k": 1, "details": 1, "temp": 0.64, "style": 0, "te": 0.12, "tg": 0.64}  # run bo6c, chosen by tuning score only
+if rp.MODEL.startswith("codex"): OLD, BEST = dict(OLD, temp=None), dict(BEST, temp=None)
+SMOKE = os.environ.get("PILOT_RUN") == "smoke"
+OUT = os.path.join(H, f"bench_answers{rp.TAG}.jsonl")
+
+def ask(tag, p, Qs):
+    have = {(r["tag"], r["n"]) for r in rp.rd(OUT) if "error" not in r}
+    rp.SYSTEM = S.prompt(p); rp.TEMP = p["temp"]
+    with open(OUT, "a") as fo:
+        for q in Qs:
+            if (tag, q["n"]) in have: continue
+            try: t, u = rp.gemini(f"Question: {q['q']}\n\nDatabase records:\n{B.context(q, p)}"); row = {"tag": tag, "n": q["n"], "answer": t, "usage": u}
+            except SystemExit as e: print(e); break
+            except Exception as e: row = {"tag": tag, "n": q["n"], "error": str(e)[:200]}
+            fo.write(json.dumps(row, ensure_ascii=False) + "\n"); fo.flush()
+            time.sleep(float(os.environ.get("BO_SLEEP", "0" if rp.MODEL.startswith("codex") else "1.0")))
+    return [r for r in rp.rd(OUT) if r["tag"] == tag and "error" not in r]
+
+def score(rows, p):
+    R = collections.defaultdict(lambda: [0, 0])
+    for r in rows: k, ok = B.check(B.QN[r["n"]], r["answer"], p); R[k][0] += ok; R[k][1] += 1
+    return sum(R[k][0] / R[k][1] for k in R) / max(1, len(R)), R
+
+if SMOKE:
+    Qs = [q for k in B.KINDS for q in [x for x in B.TEST if x["kind"] == k][:2]]
+    rows = ask("smoke", BEST, Qs)
+    for r in rows:
+        q = B.QN[r["n"]]; k, ok = B.check(q, r["answer"], BEST)
+        print(f"{k:14s} {'pass' if ok else 'FAIL'} | {r['answer'][:220]!r}")
+    sys.exit(0)
+
+res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in (("old", OLD), ("best", BEST))}
+L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
+     f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}.",
+     "Score = average over kinds of the share answered right.", "", "| Kind | old | best |", "|---|---|---|"]
+for k in B.KINDS:
+    L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t in ("old", "best")) + " |")
+L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t in ("old", "best")) + " |")
+open(os.path.join(H, f"bench_results{rp.TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
