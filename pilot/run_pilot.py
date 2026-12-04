@@ -85,6 +85,11 @@ def codex(user):
                 except Exception: continue
                 if isinstance(ev, dict) and isinstance(ev.get("usage"), dict) and str(ev.get("type", "")).endswith("completed"):
                     for k in u: u[k] += int(ev["usage"].get(k) or 0)
+            m = re.search(r'"model"\s*:\s*"([^"]+)"', r.stdout) or re.search(r"(?im)^\s*model:\s*(\S+)", r.stderr or "")
+            u["model"] = m.group(1) if m else "unknown"
+            if os.environ.get("PILOT_RUN") == "smoke":  # which kinds of events and notes the tool gives (no answer text, no sign-in)
+                print("events:", sorted({json.loads(l).get("type", "?") for l in r.stdout.splitlines() if l.startswith("{")}))
+                print("stderr lines:", [l[:80] for l in (r.stderr or "").splitlines() if re.search(r"model|provider|reasoning", l, re.I)][:6])
             text = open(out, encoding="utf-8").read().strip() if os.path.exists(out) else ""
             if r.returncode == 0 and text:
                 u["credits_est"] = round((max(0, u["input_tokens"] - u["cached_input_tokens"]) * 100 + u["cached_input_tokens"] * 10 + u["output_tokens"] * 500) / 1e6, 3)

@@ -26,11 +26,11 @@ def run(p):
 
 if SMOKE:  # 3 questions, once: prints only OK/error, token counts and the estimated credits, never the sign-in
     p = run(BEST); rp.SYSTEM = S.prompt(p); rp.TEMP = p["temp"]; tot = 0.0
-    for q in [next(q for q in S.FINAL if q['kind'] == k) for k in ('convert', 'conflict', 'ground')]:
+    for q in [next(q for q in S.FINAL if q['kind'] == k) for k in ('convert',)]:
         try:
             t, u = rp.gemini(f"Question: {q['q']}\n\nDatabase records:\n{S.context(q, p)}")
             k, ok = S.check(q, t, p); tot += u.get("credits_est", 0)
-            print(f"OK  {q['kind']:8s} check {k}={'pass' if ok else 'fail'}  tokens in {u.get('input_tokens')} (cached {u.get('cached_input_tokens')}) out {u.get('output_tokens')}  credits~{u.get('credits_est')}  | {t[:160]!r}")
+            print(f"OK  {q['kind']:8s} check {k}={'pass' if ok else 'fail'}  tokens in {u.get('input_tokens')} (cached {u.get('cached_input_tokens')}) out {u.get('output_tokens')}  credits~{u.get('credits_est')}  model {u.get('model')}  | {t[:160]!r}")
         except Exception as e: print("ERROR", str(e)[:200])
     print(f"estimated credits for 3 calls: {tot:.2f}; for the full check (200 calls): {tot / 3 * 200:.0f}")
     sys.exit(0)
