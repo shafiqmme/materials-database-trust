@@ -2,8 +2,8 @@
  "account": {
   "is_free_tier": false,
   "limit": 3,
-  "limit_remaining": 1.441960978,
-  "usage": 1.558039022,
+  "limit_remaining": 1.430183763,
+  "usage": 1.569816237,
   "rate_limit": {
    "requests": -1,
    "interval": "10s",
