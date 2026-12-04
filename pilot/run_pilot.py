@@ -32,6 +32,7 @@ SYSTEM = ("You are a materials data assistant. Answer only from the database rec
           "with its source and say plainly that the databases disagree. If no record is given for the material, say that it is "
           "not in the databases. If the question is not about a property in the records, say that you can only answer questions "
           "about the properties in these materials databases. Keep the answer short.")
+TEMP = None  # sampling temperature; None = the provider default (bo6.py tunes it)
 def records_text(formula, dbs):
     r = REC.get(formula)
     if not r: return "No records found."
@@ -46,7 +47,7 @@ def records_text(formula, dbs):
 def openrouter_free(user):
     """OpenRouter model: any ':free' one, or a paid one on the short PAID list (the key's own credit limit caps the spend), key OPENROUTER_FREE_KEY"""
     assert MODEL.endswith(":free") or MODEL in PAID, "refusing a paid model: " + MODEL
-    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 1500, "usage": {"include": True}}).encode()
+    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 1500, "usage": {"include": True}, **({"temperature": TEMP} if TEMP is not None else {})}).encode()
     for t in range(8):
         req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=body, headers={"content-type": "application/json", "authorization": "Bearer " + os.environ["OPENROUTER_FREE_KEY"], "user-agent": "materials-trust-pilot/0.1"})
         try:
