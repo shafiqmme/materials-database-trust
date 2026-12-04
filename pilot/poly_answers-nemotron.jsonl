@@ -37,3 +37,16 @@
 {"n": 37, "answer": "The Alexandria database contains three entries for V₂O₅ in space group 62:\n\n- **agm005262134**: formation energy = -2.285 eV/atom [Alexandria agm005262134]  \n- **agm005253518**: formation energy = -2.296 eV/atom [Alexandria agm005253518]  \n- **agm005261616**: formation energy = -2.286 eV/atom [Alexandria agm005261616]\n\nThese values differ by less than 0.1 eV/atom, so they are considered consistent."}
 {"n": 38, "answer": "The formation energy per atom of PbTe in space group 8 in the Alexandria database is **-0.328 eV/atom** [Alexandria agm003203251]."}
 {"n": 39, "answer": "The formation energy per atom of SrO in space group 223 in the Alexandria database is **-2.907 eV/atom** [Alexandria agm004459956]."}
+{"n": 14, "error": "empty answer"}
+{"n": 15, "answer": "The most stable forms of SnSe (energy above hull = 0.000 eV/atom) have the following formation energies per atom:\n\n- **‑0.669 eV/atom** (Pnma) – Materials Project mp‑691  \n- **‑0.495 eV/atom** (Pnma) – JARVIS‑DFT JVASP‑109012  \n- **‑0.435 eV/atom** (space group 160) – Alexandria agm0023"}
+{"n": 40, "answer": "The formation energy per atom of Na₂O in space group 189 (Alexandria database) is **-1.364 eV/atom** [Alexandria agm003267458]."}
+{"n": 41, "answer": "The formation energy per atom of LiFePO₄ in space group 29 (Alexandria database) is **-2.527 eV/atom** [Alexandria agm005244154]."}
+{"n": 42, "answer": "The formation energy per atom of WS₂ in space group 187 in the Alexandria database is **-1.265 eV/atom** [Alexandria agm005234435, agm002182099]."}
+{"n": 43, "answer": "The formation energy per atom of CaF₂ in space group 123 in the Alexandria database is **–4.004 eV/atom** [Alexandria agm005218391]."}
+{"n": 44, "answer": "The formation energy per atom of Si in space group 12 (Alexandria database) is **0.068 eV/atom** [Alexandria agm003262754]."}
+{"n": 45, "answer": "The Alexandria database lists one entry for NiO in space group 194: [Alexandria agm002117853] with a formation energy per atom of **‑0.813 eV/atom** (PBE calculation)."}
+{"n": 46, "answer": "The Alexandria database has two entries for ZrO₂ in space group 61:\n\n- **agm003272248**: formation energy = **‑3.797 eV/atom** [Alexandria agm003272248]  \n- **agm005260349**: formation energy = **‑3.808 eV/atom** [Alexandria agm005260349]  \n\nThe values differ by only 0.011 eV/atom, which is within the typical consistency range for different calculations."}
+{"n": 47, "answer": "-0.664 eV/atom [Alexandria agm073471127]"}
+{"n": 48, "answer": "The Alexandria database contains three entries for BaO in space group 194 (all PBE calculations):\n\n- **agm071309970**: formation energy per atom = **‑2.808 eV/atom** [Alexandria agm071309970]  \n- **agm004460438**: formation energy per atom = **‑2.814 eV/atom** [Alexandria agm004460438]  \n- **agm074154910**: formation energy per atom = **‑2.812 eV/atom** [Alexandria agm074154910]\n\nThe three values differ by less than 0.1 eV/atom, so they are consistent."}
+{"n": 49, "answer": "The formation energy per atom of CaO in space group 140 in the Alexandria database is -3.189 eV/atom [Alexandria agm004460468]."}
+{"n": 50, "answer": "The formation energy per atom of LiF in space group 216 in the Alexandria database is -3.160 eV/atom [Alexandria agm004465119, agm075983429]."}
