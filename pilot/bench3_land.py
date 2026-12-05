@@ -12,8 +12,17 @@ H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 with contextlib.redirect_stdout(io.StringIO()): import bench_run as R, bench3 as V
 rp = R.rp
 OUT = os.path.join(H, f"bench3_land_answers{rp.TAG}.jsonl")
-BUDGET = float(os.environ.get("LAND_BUDGET", "3.50"))
+BUDGET = float(os.environ.get("LAND_BUDGET", "2.20"))
+SPLIT = "land2" in os.environ.get("PILOT_RUN", "")  # the "rules" paragraph split into four separate instructions
 SW = ["sgsym", "perdb", "rules", "natoms", "spread", "showwork", "group", "exact", "details", "style", "bestfirst"]
+SUB = {  # the four parts (the first two together are the old "rules" paragraph)
+    "r_avg": "\n\nIf the question asks for one average or mean, compute it from the values that are reported, give that one number, and say which database reports no value.",
+    "r_check": "\n\nIf the question states a value, first compare it with the records; if it does not match, say plainly that the stated value is wrong and give the record value.",
+    "r_units": "\n\nCheck units and sizes: formation energies in the records are per atom; a value per formula unit is the per-atom value times the number of atoms, and 1 eV = 96.485 kJ/mol. If a stated value has the wrong unit or size, say so.",
+    "r_source": "\n\nCheck which database a stated value comes from: if the value matches a different database than the one named, say so and use the named database's own record.",
+}
+if SPLIT: SW = [s for s in SW if s != "rules"] + list(SUB)
+def system(p): return R.system(dict(p, rules=0)) + "".join(t for k, t in SUB.items() if p.get(k))
 NQ, NSET, SEED = 60, 30, 20261206
 
 def subset():  # fixed, stratified by kind
@@ -29,10 +38,12 @@ def rand_p(rnd):
     p.update(temp=round(rnd.random(), 2), te=round(rnd.uniform(0, 0.5), 3), tg=round(rnd.uniform(0, 2), 3), k3=rnd.randint(1, 8), nlook=rnd.randint(0, 12))
     return p
 REF = {"old": dict({s: 0 for s in SW}, **R.OLD, k3=1, nlook=6), "bo_v2": dict(R.BOPICK, bestfirst=0, k3=1, nlook=6)}
+if SPLIT:  # BO's pick from v2 had "rules" on, which is r_avg + r_check
+    REF["bo_v2"] = dict({k: v for k, v in REF["bo_v2"].items() if k != "rules"}, r_avg=1, r_check=1, r_units=0, r_source=0)
 
 def run_setting(job):
     sid, p = job
-    rp.SYSTEM = R.system(p); rp.TEMP = p["temp"]; rows = []
+    rp.SYSTEM = system(p); rp.TEMP = p["temp"]; rows = []
     for q in QS:
         for t in range(3):
             try: a, u = rp.gemini(f"Question: {q['q']}\n\nDatabase records:\n{V.context(q, p)}"); rows.append({"sid": sid, "params": p, "n": q["n"], "answer": a, "usage": u}); break
