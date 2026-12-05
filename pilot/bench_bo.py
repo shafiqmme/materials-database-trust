@@ -10,6 +10,7 @@ Fixed: one record per database; agreement thresholds 0.12 eV/atom and 0.64 eV (t
 Plan: 10 random settings, then rounds of 5 chosen by a Gaussian-process model (expected improvement; a batch is filled by
 pretending the earlier picks scored their predicted value), then the 3 best settings asked again to check for luck.
 Settings in a batch run in parallel. Stops before the spend passes BO_BUDGET dollars (default 2.80).
+A run named "rand..." is the random-search baseline instead: 40 random settings (plus BO's 10 random starts when compared).
 Writes bench_bo_answers{TAG}.jsonl (resumable) and bench_bo_results{TAG}.md. The test questions are never used here.
 """
 import json, os, sys, io, math, time, contextlib, collections
@@ -80,6 +81,14 @@ def run_batch(jobs):
             else: ok = False; print(f"setting {sid} stopped after {len(rows)} answers: {err}")
     return ok
 
+def main_random():  # baseline: 40 more random settings (the first 10 are BO's own random starts, shared by both methods)
+    rng = np.random.default_rng(20261299); print(len(B.TUNE), "tuning questions, random search", flush=True)
+    xs = [rand_x(rng) for _ in range(40)]; ok = True
+    for b in range(8):
+        if not ok: break
+        ok = run_batch([(f"x{5 * b + j + 1:02d}", to_p(x)) for j, x in enumerate(xs[5 * b: 5 * b + 5])])
+    print(f"random search done; spent ${spent(load()):.2f}")
+
 def main():
     rng = np.random.default_rng(20261205); print(len(B.TUNE), "tuning questions", flush=True)
     starts = [(f"s{i+1:02d}", to_p(rand_x(rng))) for i in range(START)]
@@ -126,4 +135,5 @@ def report(S):
 
 if __name__ == "__main__":
     if os.environ.get("BO_MODE") == "report": report(load())
+    elif os.environ.get("PILOT_RUN", "").startswith("rand"): main_random()
     else: main()
