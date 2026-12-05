@@ -44,7 +44,8 @@ def score(rows, p):
     for r in rows: k, ok = B.check(B.QN[r["n"]], r["answer"], p); R[k][0] += ok; R[k][1] += 1
     return sum(R[k][0] / R[k][1] for k in R) / max(1, len(R)), R
 
-TAGS = (("old", OLD), ("best", BEST), ("both", BOTH))
+ALL = dict(BOTH, rules=1, natoms=1, spread=1)  # plus answer rules, atoms per formula unit, largest difference (bench_spread setting 16)
+TAGS = (("old", OLD), ("best", BEST), ("both", BOTH), ("all", ALL))
 
 def main():
     if SMOKE:
@@ -57,8 +58,8 @@ def main():
 
     res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in TAGS}
     L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
-         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database).",
-         "Score = average over kinds of the share answered right.", "", "| Kind | old | best | both |", "|---|---|---|---|"]
+         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database). All = both plus three more (answer rules for averages and wrong stated values, atoms per formula unit, largest difference between databases shown with the records).",
+         "Score = average over kinds of the share answered right.", "", "| Kind | " + " | ".join(t for t, _ in TAGS) + " |", "|---" * (len(TAGS) + 1) + "|"]
     for k in B.KINDS:
         L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t, _ in TAGS) + " |")
     L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t, _ in TAGS) + " |")
