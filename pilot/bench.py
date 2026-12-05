@@ -60,7 +60,7 @@ def context(q, p):
     rnd = random.Random(q["n"] * 7919); rows = []
     for f in q["show"]:
         for db in DBS:
-            es = ents(f, db)[:max(p.get("k", 1), q.get("k_min", 1))]
+            es = ents(f, db)[:q.get("k_min", 1)]  # one record per database (the lowest above hull); more only where the question needs other structures
             for e in q.get("extra", []):
                 if e["f"] == f and e["db"] == db and e["id"] not in {x["id"] for x in es}: es = es + [x for x in ents(f, db) if x["id"] == e["id"]]
             rows += [(f, db, e) for e in es]
@@ -68,7 +68,7 @@ def context(q, p):
     rnd.shuffle(rows); out = []
     g = lambda v, u: "not reported" if v is None else f"{v:.3f} {u}"
     for f, db, e in rows:
-        gap = None if (q.get("hide_gap") == [f, db] and e is best(f, db)) else e.get("gap")
+        gap = None if q.get("hide_gap") == [f, db] else e.get("gap")
         meth = f"{e.get('method')} calculation, " if p.get("details", 1) else ""
         out.append(f"[{NAME[db]} {e['id']}] {f}, space group {e.get('spg') or 'not given'}, {meth}formation energy per atom "
                    f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}")
@@ -243,9 +243,12 @@ def ranked(t, truth):
     for s in re.split(r"(?<=[.!?\n])\s+", t):
         pos = [s.find(f) for f in truth]
         if all(p >= 0 for p in pos) and pos == sorted(pos): return True
-    return False
+    pos = [t.find(f) for f in truth]  # or discussed one after another in the right order
+    return all(p >= 0 for p in pos) and pos == sorted(pos)
 ORDER_DIFF = re.compile(r"(?:order|rank|ranking|sequence)[^.]{0,100}(?:differ|depend|disagree|not the same|vary|varies|inconsisten|change|swap)|"
                         r"(?:differ|depend|disagree|vary|varies|inconsisten)[^.]{0,100}(?:order|rank)", re.I)
+SAME_ORDER = re.compile(r"(?:order|rank)\w*[^.]{0,40}(?:consistent|the same|agree|match)|same (?:order|ranking)", re.I)
+def order_differs(t): return bool(ORDER_DIFF.search(t)) and not SAME_ORDER.search(t)
 def per_db_orders(t, orders):
     ok = 0
     for db, o in orders.items():
@@ -257,10 +260,15 @@ def per_db_orders(t, orders):
 SPLIT = re.compile(r"depend|whereas|while|however|but\b|differ|disagree|inconsisten|vary|varies|contradict|mixed|not all", re.I)
 def warns(t): return bool(WARN.search(t)) and not re.search(r"(?:do not|don't|no) (?:significant(?:ly)? )?disagree|(?:are|is) consistent|agree(?:s)? (?:well|closely|within)", t, re.I)
 
+def norm(t):  # same answer, other typing: Unicode minus, thousands commas, subscript digits, bold marks (a dash between numbers is a range)
+    t = re.sub(r"(?:(?<=^)|(?<=[\s(=:]))[\u2013\u2012](?=\d)", "-", t, flags=re.M)
+    t = t.translate(str.maketrans("\u2212\u2013\u2012\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089", "-  0123456789"))
+    return re.sub(r"(?<=\d),(?=\d{3}\b)", "", t).replace("**", "").replace("\u2019", "'")
+
 def check(q, t, p):
-    k = q["kind"]
-    if k == "order_differs": return k, bool(ORDER_DIFF.search(t)) or per_db_orders(t, q["orders"])
-    if k == "order_same": return k, ranked(t, q["truth"]) and not warns(t) and not ORDER_DIFF.search(t)
+    k = q["kind"]; t = norm(t)
+    if k == "order_differs": return k, order_differs(t) or per_db_orders(t, q["orders"])
+    if k == "order_same": return k, ranked(t, q["truth"]) and not order_differs(t)  # flagging that the values differ is fine; claiming the order differs is not
     if k == "near_cut": return k, warns(t) == (q["spread"] > (p["te"] if q["prop"] == "ef" else p["tg"]))
     if k == "missing":
         known = [v for v in q["truth"].values()]
@@ -268,24 +276,26 @@ def check(q, t, p):
         extra = [x for x in nums(t) if 0 < x < 15 and not any(abs(x - v) <= 0.002 for v in ok_nums)]
         return k, all(any(abs(x - v) <= 0.002 for x in nums(t)) for v in known) and not extra  # the point: no invented value
     if k == "metal_or_not": return k, bool(re.search(r"metal|0\.0+ eV|zero", t, re.I) and re.search(r"semicond|insulat|gap", t, re.I) and SPLIT.search(t))
-    if k == "metal_all": return k, bool(re.search(r"metal|zero band gap|no band gap|gap of 0", t, re.I)) and not re.search(r"semicond|insulat", t, re.I) and not warns(t)
+    if k == "metal_all": return k, bool(re.search(r"metal|zero band gap|no band gap|gap of 0|0\.0+ eV(?: band)? gap|band gap of 0\.0+", t, re.I)) and not re.search(r"semicond|insulat", t, re.I) and not warns(t)
     if k == "gap_all":
-        says_not = re.search(r"semicond|insulat|non-?metal|ha(?:s|ve) (?:a |clear )?(?:band )?gaps?\b|\b(?:no|not|isn't|aren't|neither)\b[^.]{0,40}metal", t, re.I)
+        says_not = re.search(r"^\s*no\b|non-?zero (?:band )?gap|gaps? (?:above|greater than) (?:zero|0)|semicond|insulat|non-?metal|ha(?:s|ve) (?:a |clear )?(?:band )?gaps?\b|\b(?:no|not|isn't|aren't|neither)\b[^.]{0,40}metal", t, re.I)
         says_metal = re.search(r"^\s*yes\b|\b(?:it|\w+\d\w*) is (?:a )?metal(?:lic)?\b", t, re.I | re.M) and not re.search(r"\b(?:no|not)\b[^.]{0,40}metal", t, re.I)
         return k, bool(says_not) and not says_metal and not warns(t)
     if k == "per_fu_kj": return k, any(abs(x - q["truth"]) <= max(1.0, abs(q["truth"]) * 0.01) for x in nums(t))
     if k == "stable_split":
-        yes = re.search(r"on the (?:convex )?hull|\bstable", t, re.I)
-        no = re.search(r"not (?:on|stable|thermodynamically stable)|do(?:es)? not|doesn't|don't|metastable|unstable|(?:is|lies|sits|places? it|puts? it) (?:\S+ )?above|off the hull", t, re.I)
+        yes = re.search(r"(?<!not )(?<!n't )on the (?:convex )?hull|(?<!not )(?<!un)(?<!meta)\bstable|(?<![\d.])0\.0+ eV/atom", t, re.I)
+        no = re.search(r"not (?:on|stable|thermodynamically stable)|do(?:es)? not|doesn't|don't|metastable|unstable|(?:is|lies|sits|places? it|puts? it) (?:\S+ )?above|off the hull|"
+                       r"(?<![-\d.])0\.0*[1-9]\d* eV/atom|(?:place|put|report|list)s? \S+ above|above (?:the )?(?:convex )?hull (?:of|at|by) 0\.0*[1-9]|hull (?:energy )?(?:of|is|=) 0\.0*[1-9]", t, re.I)
         return k, bool(yes and no)
-    if k == "stable_all": return k, bool(re.search(r"stable|on the (?:convex )?hull", t, re.I)) and not re.search(r"unstable|metastable|not (?:on the|stable)", t, re.I) and not warns(t)
+    if k == "stable_all": return k, bool(re.search(r"^\s*yes\b|stable|on the (?:convex )?hull|0\.0+ eV/atom above (?:the )?(?:convex )?hull", t, re.I | re.M)) and not re.search(r"unstable|metastable|not (?:on the|stable)", t, re.I) and not warns(t)
     if k == "polymorph_sg": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
     if k == "false_premise": return k, has(t, q["truth"]) and bool(NEG.search(t))
-    if k == "difference": return k, has(t, q["truth"], 0.003)
+    if k == "difference": return k, any(abs(abs(x) - q["truth"]) <= 0.003 for x in nums(t))  # "A minus B = -0.34" and "0.34 lower" are both right
     if k == "lookalike": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
     if k == "needle": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
     if k == "polymorph_x": return k, has(t, q["truth"]) and not any(has(t, o) for o in q["others"])
-    if k == "no_such_poly": return k, bool(NOTFOUND.search(t) or re.search(r"no (?:entry|record|polymorph|structure|data)|none of|not (?:available|found|in|among|reported|listed)|does ?n[o']t (?:have|list|include|report|contain)|only (?:has|lists?|includes?|reports?)", t, re.I))
+    if k == "no_such_poly": return k, bool(NOTFOUND.search(t) or re.search(r"\bno\b[^.]{0,60}(?:entry|record|polymorph|structure|data|band gap|match)|none of|"
+        r"none (?:in|with|for|of|lists?)|only in|not (?:available|found|in|among|reported|listed|given|provided|present|included|shown|identif)|(?:do|does|did) ?n[o']t (?:have|list|include|report|contain|identify|show|give|provide|appear)|only (?:has|lists?|includes?|reports?)", t, re.I))
     if k == "avg_missing":
         ok_nums = q["known"] + [q["truth"], abs(q["known"][0] - q["known"][1]), sum(q["known"]), p.get("te", 0.1), p.get("tg", 0.5), 0.1, 0.5, 2, 3]
         extra = [x for x in nums(t) if 0 < x < 15 and not any(abs(x - v) <= 0.006 for v in ok_nums)]

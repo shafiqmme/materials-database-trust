@@ -2,6 +2,9 @@
 209 TUNING questions, plus a repeat of one setting to measure noise. If best minus worst is well above the noise, BO has
 something to find; if not, BO would waste money.
 
+Note: the benchmark now always shows one record per database (more only where a question is about other structures),
+so "k" no longer changes anything; settings 3, 4, 6 and 8 differ from the others in their remaining switches.
+
 One setting per job: run name "spread1" .. "spread9" (9 = setting 2 asked again). Writes bench_spread_answers{TAG}.jsonl
 and prints the score per kind.
 """
