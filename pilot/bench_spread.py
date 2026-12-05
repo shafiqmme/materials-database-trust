@@ -28,8 +28,13 @@ SETTINGS[10] = dict(SETTINGS[2], sgsym=1)
 SETTINGS[11] = dict(SETTINGS[2], perdb=1)
 SETTINGS[12] = dict(SETTINGS[2], sgsym=1, perdb=1)
 SETTINGS[13] = dict(SETTINGS[7], sgsym=1, perdb=1)
+# three more aimed at what still fails on the tuning questions: rules = how to answer averages and wrong premises (prompt);
+# natoms = atoms per formula unit; spread = largest difference between databases (both shown with the records)
+SETTINGS[14] = dict(SETTINGS[12], rules=1)
+SETTINGS[15] = dict(SETTINGS[12], natoms=1, spread=1)
+SETTINGS[16] = dict(SETTINGS[12], rules=1, natoms=1, spread=1)
 i = int(re.sub(r"\D", "", os.environ.get("PILOT_RUN", "")) or 0)
-assert i in SETTINGS, "run name must be spread1 .. spread13"
+assert i in SETTINGS, "run name must be spread1 .. spread16"
 p = SETTINGS[i]
 R.OUT = os.path.join(H, f"bench_spread_answers{rp.TAG}.jsonl")
 rows = R.ask(f"s{i}", p, B.TUNE)

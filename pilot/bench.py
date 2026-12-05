@@ -72,9 +72,21 @@ def context(q, p):
         meth = f"{e.get('method')} calculation, " if p.get("details", 1) else ""
         sg = e.get("spg") or "not given"
         if p.get("sgsym") and isinstance(e.get("spg"), int) and sym(e): sg = f"{e['spg']} ({sym(e)})"  # switch: add the symbol to a space group number
-        out.append(f"[{NAME[db]} {e['id']}] {f}, space group {sg}, {meth}formation energy per atom "
+        na = f" ({n_atoms(f)} atoms per formula unit)" if p.get("natoms") else ""  # switch: atom count, for per-formula-unit conversions
+        out.append(f"[{NAME[db]} {e['id']}] {f}{na}, space group {sg}, {meth}formation energy per atom "
                    f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}")
+    if p.get("spread"):  # switch: the largest difference between databases per compound and property, from the records shown
+        for f in q["show"]:
+            sp = []
+            for key, name, u in (("ef", "formation energy per atom", "eV/atom"), ("gap", "band gap", "eV")):
+                v = {}
+                for f2, db, e in rows:
+                    x = None if key == "gap" and q.get("hide_gap") == [f2, db] else e.get(key)
+                    if f2 == f and x is not None: v.setdefault(db, x)  # first record per database
+                if len(v) > 1: sp.append(f"{name} {max(v.values()) - min(v.values()):.3f} {u} ({len(v)} databases)")
+            if sp: out.append(f"Largest difference between databases for {f}: " + "; ".join(sp))
     return "\n".join(out)
+def n_atoms(f): return sum(int(n or 1) for _, n in re.findall(r"([A-Z][a-z]?)(\d*)", f))
 
 # ---------------- questions ----------------
 W = {
