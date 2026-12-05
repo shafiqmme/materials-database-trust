@@ -41,7 +41,9 @@ def ask(tag, p, Qs):
         for q in Qs:
             if (tag, q["n"]) in have: continue
             try: t, u = rp.gemini(f"Question: {q['q']}\n\nDatabase records:\n{B.context(q, p)}"); row = {"tag": tag, "n": q["n"], "answer": t, "usage": u}
-            except SystemExit as e: print(e); break
+            except SystemExit as e:
+                if "cost above" in str(e): raise  # end the whole run, not just this prompt
+                print(e); break
             except Exception as e: row = {"tag": tag, "n": q["n"], "error": str(e)[:200]}
             fo.write(json.dumps(row, ensure_ascii=False) + "\n"); fo.flush()
             time.sleep(float(os.environ.get("BO_SLEEP", "0" if rp.MODEL.startswith("codex") else "1.0")))
