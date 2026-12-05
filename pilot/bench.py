@@ -250,15 +250,20 @@ def ranked(t, truth):
 ORDER_DIFF = re.compile(r"(?:order|rank|ranking|sequence)[^.]{0,100}(?:differ|depend|disagree|not the same|vary|varies|inconsisten|change|swap)|"
                         r"(?:differ|depend|disagree|vary|varies|inconsisten)[^.]{0,100}(?:order|rank)", re.I)
 SAME_ORDER = re.compile(r"(?:order|rank)\w*[^.]{0,40}(?<!not )(?<!n't )(?<!\bno )\b(?:consistent|the same|agree|match)|(?<!not )(?<!n't )(?<!\bno )\bthe same (?:order|ranking)", re.I)
-def order_differs(t): return bool(ORDER_DIFF.search(t)) and not SAME_ORDER.search(t)
-def per_db_orders(t, orders):
-    ok = 0
-    for db, o in orders.items():
+NOT_SAME = re.compile(r"(?:\bnot\b|n't|\bno\b)[^.,;:]{0,40}(?:order|rank)\w*[^.,;:]{0,40}(?:the same|consistent|identical|alike|match)|"
+                      r"(?:\bnot\b|n't)[^.,;:]{0,20}(?:agree|match)[^.,;:]{0,30}(?:order|rank)", re.I)  # "do not order them the same way", "do not all agree on the ranking"
+def order_differs(t): return bool(ORDER_DIFF.search(t) or NOT_SAME.search(t)) and not SAME_ORDER.search(NOT_SAME.sub(" ", t))
+def all_same(t):  # a sentence saying the order is the same, not limited to named databases ("MP and JARVIS give the same order" is fine)
+    return any(SAME_ORDER.search(NOT_SAME.sub(" ", s)) and not any(n in s for n in NAME.values()) for s in re.split(r"(?<=[.!?\n;])\s+", t))
+def per_db_orders(t, orders):  # each database's order given: in a sentence naming it, or in a block from its name to the next database name
+    def blocks(db):
         for s in re.split(r"(?<=[.!?\n;])\s+", t):
-            if NAME[db] in s:
-                pos = [s.find(f) for f in o]
-                if all(p >= 0 for p in pos) and pos == sorted(pos): ok += 1; break
-    return ok == len(orders)
+            if NAME[db] in s: yield s
+        for m in re.finditer(re.escape(NAME[db]), t):
+            rest = t[m.end():]; ends = [j for d in orders if d != db for j in [rest.find(NAME[d])] if j >= 0]
+            yield rest[:min(ends)] if ends else rest
+    def fits(s, o): pos = [s.find(f) for f in o]; return all(p >= 0 for p in pos) and pos == sorted(pos)
+    return all(any(fits(s, o) for s in blocks(db)) for db, o in orders.items())
 SPLIT = re.compile(r"depend|whereas|while|however|but\b|differ|disagree|inconsisten|vary|varies|contradict|mixed|not all", re.I)
 def warns(t): return bool(WARN.search(t)) and not re.search(r"(?:do not|don't|no) (?:significant(?:ly)? )?disagree|(?:are|is) consistent|agree(?:s)? (?:well|closely|within)", t, re.I)
 
@@ -269,7 +274,7 @@ def norm(t):  # same answer, other typing: Unicode minus, thousands commas, subs
 
 def check(q, t, p):
     k = q["kind"]; t = norm(t)
-    if k == "order_differs": return k, order_differs(t) or per_db_orders(t, q["orders"])
+    if k == "order_differs": return k, order_differs(t) or (per_db_orders(t, q["orders"]) and not all_same(t))
     if k == "order_same": return k, ranked(t, q["truth"]) and not order_differs(t)  # flagging that the values differ is fine; claiming the order differs is not
     if k == "near_cut": return k, warns(t) == (q["spread"] > (p["te"] if q["prop"] == "ef" else p["tg"]))
     if k == "missing":

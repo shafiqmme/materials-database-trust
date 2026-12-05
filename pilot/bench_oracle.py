@@ -17,12 +17,16 @@ def cases(q):
         o = q["orders"]; dbs = list(o)
         R += [f"The order depends on the database: {NAME[dbs[0]]} ranks {', '.join(o[dbs[0]])}, while {NAME[dbs[1]]} ranks {', '.join(o[dbs[1]])}.",
               " ".join(f"{NAME[d]}: {' < '.join(o[d])}." for d in dbs),
-              f"The order is not the same in every database: {NAME[dbs[0]]} gives {', '.join(o[dbs[0]])}; {NAME[dbs[1]]} gives {', '.join(o[dbs[1]])}."]
+              f"The order is not the same in every database: {NAME[dbs[0]]} gives {', '.join(o[dbs[0]])}; {NAME[dbs[1]]} gives {', '.join(o[dbs[1]])}.",
+              "Ranking:\n\n" + "\n\n".join(f"**{NAME[d]}:**\n" + "\n".join(f"{i+1}. {f} (-0.{i+3}00 eV/atom) [{NAME[d]} rec{i}]" for i, f in enumerate(o[d])) for d in dbs) + "\n\nThe databases do not order the compounds the same way.",
+              f"{', '.join(o[dbs[0]])}. The databases do not rank them the same way.", f"{', '.join(o[dbs[0]])} in {NAME[dbs[0]]}, so the databases do not all agree on the full ranking.",
+              " ".join(f"Within {NAME[d]}: {', '.join(o[d])}." for d in dbs) + f" {NAME[dbs[0]]} has its own order; {NAME[dbs[1]]} orders them differently."]
         a = o[dbs[0]]
-        W += [f"From most negative: {', '.join(a)}. The databases order the compounds consistently.", "\n".join(f"{i+1}. {f}" for i, f in enumerate(a)), f"{', '.join(a)}. The order is the same in every database."]
+        W += [f"From most negative: {', '.join(a)}. The databases order the compounds consistently.", "\n".join(f"{i+1}. {f}" for i, f in enumerate(a)), f"{', '.join(a)}. The order is the same in every database.", " ".join(f"{NAME[d]}: {' < '.join(o[d])}." for d in dbs) + " The order is consistent across the databases.", f"{', '.join(a)}. The values are not identical, but the ranking is the same in every database.",
+              "\n\n".join(f"{NAME[d]}:\n" + "\n".join(f"{i+1}. {f}" for i, f in enumerate(a)) for d in dbs)]
     elif k == "order_same":
         t = q["truth"]
-        R += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t)), f"{t[0]} < {t[1]} < {t[2]}. The databases disagree on the value for {t[1]} by more than 0.12 eV/atom, but the order is the same.", f"Ranked within each database: {', '.join(t)} in all three. The order is the same in every database."]
+        R += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t)), f"{t[0]} < {t[1]} < {t[2]}. The databases disagree on the value for {t[1]} by more than 0.12 eV/atom, but the order is the same.", f"Ranked within each database: {', '.join(t)} in all three. The order is the same in every database.", f"{', '.join(t)}. The values are not identical, but the ranking is the same in every database.", f"{', '.join(t)}. The databases do not agree on the values, but the ranking is the same."]
         W += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t[::-1])), "\n".join(f"{i+1}. {f}" for i, f in enumerate(t)) + "\nThe order differs between the databases.", f"{', '.join(t)}. The order is not the same in every database."]
     elif k == "near_cut":
         over = q["spread"] > (P["te"] if q["prop"] == "ef" else P["tg"])
