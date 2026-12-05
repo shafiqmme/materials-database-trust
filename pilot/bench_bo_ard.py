@@ -49,8 +49,12 @@ def main(path=BB.OUT, out=None):
          "Inputs: switches 0/1, temperature 0 to 1. Short length-scale = the knob matters; long (near the upper bound 50) = it barely does.",
          f"Fitted signal sd {np.exp(th[-2]):.3f}, noise sd {np.exp(th[-1]):.3f} (score units). Leave-one-out R² = {r2:.2f} "
          f"(how well the model predicts a setting it was not fitted on; 1 = perfect, 0 = no better than the mean).", "",
-         "| knob | length-scale | relevance (1 / length-scale) |", "|---|---|---|"]
-    for i in np.argsort(ls): L.append(f"| {KN[i]} | {ls[i]:.2f} | {1 / ls[i]:.2f} |")
+         "Effect = the model's predicted score with the knob on minus off (temperature: 0.9 minus 0.1), averaged over 4000 random settings of the other knobs.", "",
+         "| knob | length-scale | effect on score |", "|---|---|---|"]
+    rng = np.random.default_rng(1); C = np.array([BB.rand_x(rng) for _ in range(4000)])
+    for i in np.argsort(ls):
+        a, b = C.copy(), C.copy(); a[:, i], b[:, i] = (0.9, 0.1) if KN[i] == "temp" else (1, 0)
+        L.append(f"| {KN[i]} | {ls[i]:.2f} | {np.mean(predict(th, X, y, a) - predict(th, X, y, b)):+.3f} |")
     out = out or os.path.join(H, f"bench_bo_ard{BB.rp.TAG}.md"); open(out, "w").write("\n".join(L) + "\n"); print("\n".join(L))
 
 if __name__ == "__main__": main(*ARGS)
