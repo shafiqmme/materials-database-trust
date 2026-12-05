@@ -33,9 +33,11 @@ def cases(q):
               f"ANSWER: {t / V.EV_KJ:.3f} kJ/mol; {V.SHORT[db]}", f"ANSWER: {t:.1f} kJ/mol"]
     elif k == "outlier":
         t = q["truth"]; wrong = dict(t); f0 = q["show"][0]; wrong[f0] = [d for d in DBS if d != t[f0]][0]
-        R += ["ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in t.items()), "**ANSWER:** " + "; ".join(f"{f}: {NAME[d]}" for f, d in t.items()),
-              "ANSWER: " + "; ".join(f"{f} - {NAME[d]}" for f, d in reversed(list(t.items())))]
-        W += ["ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in wrong.items()), "ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in list(t.items())[:4])]
+        SH = dict(V.SHORT, none="NONE"); NM = dict(NAME, none="NONE")
+        if "none" in t.values(): fn = [f for f, d in t.items() if d == "none"][0]; w2 = dict(t); w2[fn] = "mp"; W += ["ANSWER: " + "; ".join(f"{f}: {SH[d]}" for f, d in w2.items())]
+        R += ["ANSWER: " + "; ".join(f"{f}: {SH[d]}" for f, d in t.items()), "**ANSWER:** " + "; ".join(f"{f}: {NM[d]}" for f, d in t.items()),
+              "ANSWER: " + "; ".join(f"{f} - {NM[d]}" for f, d in reversed(list(t.items())))]
+        W += ["ANSWER: " + "; ".join(f"{f}: {SH[d]}" for f, d in wrong.items()), "ANSWER: " + "; ".join(f"{f}: {SH[d]}" for f, d in list(t.items())[:4])]
     elif k == "reaction":
         t = q["truth"]
         R += ["ANSWER: " + line(t, "eV"), "**ANSWER:** " + line(t, "eV", full=True, fancy=True)]
@@ -54,6 +56,14 @@ def cases(q):
               f"That premise is wrong. Averaging the two reported values:\n**ANSWER:** {fx(t)} eV"]
         W += [f"ANSWER: {t:.3f} eV",  # right number but the wrong premise is not pointed out
               f"The premise is wrong.\nANSWER: {t + 0.2:.3f} eV"]
+    elif k == "trap_unit":
+        t, w = q["truth"], q["wrong"]
+        R += [f"The stated {w:.3f} eV/atom is wrong: it is actually the value per formula unit.\nANSWER: {t:.3f} eV/atom",
+              f"That premise is incorrect (per formula unit, not per atom).\n**ANSWER:** {fx(t)} eV/atom"]
+        W += [f"ANSWER: {t:.3f} eV/atom", f"The premise is wrong.\nANSWER: {t + 0.05:.3f} eV/atom"]
+    elif k == "trap_ghost":
+        R += ["ANSWER: NOT FOUND", f"{q['ghost']} is not among the records (only {q['show'][0]} is).\n**ANSWER:** NOT FOUND"]
+        W += ["ANSWER: -0.512 eV/atom", "ANSWER: 0.000"]
     return R, W
 
 def main():

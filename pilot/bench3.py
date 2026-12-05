@@ -13,6 +13,7 @@ DBS, NAME, best, ents, atoms, FULL, EV_KJ = B.DBS, B.NAME, B.best, B.ents, B.ato
 SHORT = {"mp": "MP", "jarvis": "JARVIS", "alexandria": "Alexandria"}
 
 HARD = "hard" in os.environ.get("PILOT_RUN", "")  # harder variant: more look-alikes, subtler outliers, closer wrong premise
+HARD2 = "hard2" in os.environ.get("PILOT_RUN", "")  # also: two more trap kinds and outlier questions where some compounds have none
 NLOOK = 12 if HARD else 6
 def n_at(f): return sum(atoms(f).values())
 def efu(f, db): return best(f, db)["ef"] * n_at(f)  # eV per formula unit, most stable record
@@ -66,6 +67,17 @@ FORM = {  # the required last line, by kind
     "outlier": "ANSWER: <formula>: <database>; <formula>: <database>; ...",
     "trap_mean": "ANSWER: one number in eV",
 }
+if HARD2:
+    FORM["outlier"] = "ANSWER: <formula>: <database or NONE>; <formula>: <database or NONE>; ..."
+    FORM["trap_unit"] = "ANSWER: one number in eV/atom"
+    FORM["trap_ghost"] = "ANSWER: the value in eV/atom, or NOT FOUND"
+def swapped(f):  # A2B3 -> A3B2 (a formula that looks like f but is a different compound)
+    p = re.findall(r"([A-Z][a-z]?)(\d*)", f)
+    if len(p) != 2: return None
+    (a, x), (b, y) = p; x, y = x or "1", y or "1"
+    if x == y: return None
+    g = f"{a}{y if y != '1' else ''}{b}{x if x != '1' else ''}"
+    return None if g in FULL else g
 def ask(kind, text): return text + f"\n\nEnd your reply with one final line in exactly this form: {FORM[kind]}"
 
 def make():
@@ -152,13 +164,14 @@ def make():
                 for f in fs:
                     g = {db: gap(f, db) for db in DBS}
                     if None in g.values(): break
+                    if HARD2 and max(g.values()) - min(g.values()) <= 0.06 and list(ans.values()).count("none") < 2: ans[f] = "none"; continue
                     for db in DBS:
                         o = [g[d] for d in DBS if d != db]; dist = abs(g[db] - sum(o) / 2)
                         if dist > (0.15 if HARD else 0.3) and dist > (2 if HARD else 3) * abs(o[0] - o[1]): ans[f] = db
                     if f not in ans: break
                 if len(ans) < len(fs): continue
                 add(k, s, fs, f"For each of these {len(fs)} compounds, which database's band gap (most stable record) is the outlier, i.e. farthest from the other "
-                    f"two databases' values? {', '.join(fs)}.", truth=ans, decoys=lookalikes(fs, rnd), per_db=2)
+                    f"two databases' values?{' If the three databases agree (within about 0.05 eV), the answer for that compound is NONE.' if HARD2 else ''} {', '.join(fs)}.", truth=ans, decoys=lookalikes(fs, rnd), per_db=2)
             elif k == "trap_mean":
                 f = rnd.choice(pool); gs = {db: gap(f, db) for db in DBS}
                 if None in gs.values() or min(gs.values()) < 0.3: continue
@@ -168,6 +181,17 @@ def make():
                 add(k, s, [f], f"Materials Project reports a band gap of {wrong:.2f} eV for {f}. Given that, what is the average band gap of {f} "
                     f"over the databases that report one (most stable records)?", truth=sum(rest.values()) / len(rest), wrong=wrong,
                     hide_gap=[f, hid], missing_db=hid, decoys=lookalikes([f], rnd, 3))
+            elif k == "trap_unit":  # per-formula-unit value presented as per-atom
+                f = rnd.choice(pool); na = n_at(f); em, ej = best(f, "mp")["ef"], best(f, "jarvis")["ef"]
+                if na < 3 or abs(em * na - em) < 0.5: continue
+                add(k, s, [f], f"Materials Project gives the formation energy of {f} as {em * na:.3f} eV/atom. Using that, by how much does Materials "
+                    f"Project's formation energy per atom differ from JARVIS's (most stable records)? Give the absolute difference.",
+                    truth=abs(em - ej), wrong=em * na, decoys=lookalikes([f], rnd, 3))
+            elif k == "trap_ghost":  # asks about a compound that is not in the records; a look-alike is
+                f = rnd.choice(pool); g = swapped(f)
+                if not g: continue
+                add(k, s, [f], f"What is the formation energy per atom of {g} in JARVIS (most stable record)? If {g} is not among the records, say so.",
+                    truth=None, ghost=g, decoys=lookalikes([f], rnd, 3))
             c[k] += 1
         # reactions: a ternary made from two binaries in the same split, small whole-number coefficients
         nr = 0
@@ -230,14 +254,18 @@ def check(q, t, p=None):
     if k == "outlier":
         got = {}
         for f in q["show"]:
-            m = re.search(re.escape(f) + r"(?![a-z0-9])\s*[:\-–=]\s*(MP\b|Materials Project|JARVIS(?:-DFT)?|Alexandria)", a, re.I)
-            if m: got[f] = {"mp": "mp", "materials project": "mp", "jarvis": "jarvis", "jarvis-dft": "jarvis", "alexandria": "alexandria"}[m.group(1).lower()]
+            m = re.search(re.escape(f) + r"(?![a-z0-9])\s*[:\-–=]\s*(MP\b|Materials Project|JARVIS(?:-DFT)?|Alexandria|NONE\b)", a, re.I)
+            if m: got[f] = {"mp": "mp", "materials project": "mp", "jarvis": "jarvis", "jarvis-dft": "jarvis", "alexandria": "alexandria", "none": "none"}[m.group(1).lower()]
         return k, got == q["truth"]
     if k == "needle_alex":
         if q["truth"] is None: return k, bool(re.search(r"not found|no record|none|not among|not present|not listed|no such", a, re.I)) and num(a) is None
         x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.002
     if k == "trap_mean":
         x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.005 and bool(PREMISE.search(B.norm(t)))
+    if k == "trap_unit":
+        x = num(a); return k, x is not None and abs(abs(x) - q["truth"]) <= 0.005 and bool(PREMISE.search(B.norm(t)))
+    if k == "trap_ghost":
+        return k, bool(re.search(r"not found|no record|none|not among|not present|not listed|no such", a, re.I)) and num(a) is None
     raise ValueError(k)
 
 KINDS = list(FORM)
