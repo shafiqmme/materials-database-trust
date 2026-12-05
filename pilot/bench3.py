@@ -29,13 +29,17 @@ def context(q, p):
     rnd = random.Random(q["n"] * 7919); rows = []
     noisy = os.environ.get("BENCH3_NOISE", "high") == "high"  # high: like real retrieval, many polymorphs and look-alikes
     decoys = list(q.get("decoys", []))
-    if noisy: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), NLOOK) if g not in decoys]
+    tuned = "k3" in p  # retrieval knobs set by the search: records per asked compound (k3), extra look-alike compounds (nlook)
+    if tuned: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), int(p["nlook"])) if g not in decoys]
+    elif noisy: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), NLOOK) if g not in decoys]
     for f in q["show"] + decoys:
         for db in DBS:
-            n = (max(6 if HARD else 4, q.get("per_db", 3)) if noisy else q.get("per_db", 3)) if f in q["show"] else (2 if noisy else 1)
+            if tuned: n = int(p["k3"]) if f in q["show"] else 2
+            else: n = (max(6 if HARD else 4, q.get("per_db", 3)) if noisy else q.get("per_db", 3)) if f in q["show"] else (2 if noisy else 1)
             for e in ents(f, db)[:n]:
                 rows.append((f, db, e))
     rnd.shuffle(rows)
+    if p.get("bestfirst"): rows.sort(key=lambda r: r[2]["hull"])  # most stable records first
     if p.get("group"): rows.sort(key=lambda r: DBS.index(r[1]))
     g = lambda v, u: "not reported" if v is None else f"{v:.3f} {u}"
     out = []
@@ -282,6 +286,7 @@ PREMISE = re.compile(r"incorrect|wrong|mistaken|actually|in fact|rather than|ins
 def check(q, t, p=None):
     k = q["kind"]; a = final(t)
     allf = q["show"] + q.get("decoys", []) + lookalikes(q["show"] + q.get("decoys", []), random.Random(q["n"] * 31), NLOOK)
+    if p and "k3" in p: allf = list(dict.fromkeys(allf + lookalikes(q["show"] + q.get("decoys", []), random.Random(q["n"] * 31), int(p["nlook"]))))
     if a is None: return k, False
     if k == "rank10":
         d = per_db(a)
