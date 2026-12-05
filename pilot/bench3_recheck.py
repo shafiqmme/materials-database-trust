@@ -13,6 +13,7 @@ OUT = os.path.join(H, f"bench3_recheck_answers{rp.TAG}.jsonl")
 BUDGET = float(os.environ.get("C2_BUDGET", "2.50"))
 MODEL = rp.TAG.split("-")[1]
 SOURCES = sorted(glob.glob(os.path.join(H, f"bench3_bo_answers-{MODEL}-*-land2-hard3.jsonl"))) + [Bo.LAND]
+SOURCES += [f for f in sorted(glob.glob(os.path.join(H, f"bench3_recheck_answers-{MODEL}-*-land2-hard3.jsonl"))) if f != os.path.join(H, f"bench3_recheck_answers{rp.TAG}.jsonl")]
 
 def cache():
     C = collections.defaultdict(dict)
@@ -23,6 +24,28 @@ def cache():
     return C
 def spent_here(): return sum((r.get("usage") or {}).get("cost") or 0 for r in rp.rd(OUT)) if os.path.exists(OUT) else 0.0
 
+import numpy as np
+SECOND = "recheck2" in os.environ.get("PILOT_RUN", "")  # fair 20 vs 20, and choices by the GP's predicted mean
+def trials(m, k, n):  # the first n settings of a step C run, in order: [(sid, params, score on 56)]
+    f = os.path.join(H, f"bench3_bo_results-{MODEL}-{m}{k}-land2-hard3.md")
+    rows = [l.split("|") for l in open(f) if l.startswith("| ") and l.split("|")[1].strip().isdigit()][:n]
+    src = os.path.join(H, f"bench3_bo_answers-{MODEL}-{m}{k}-land2-hard3.jsonl"); P = {}
+    for r in rp.rd(src): P.setdefault(r["sid"], r["params"])
+    out = []
+    for c in rows:
+        sid = c[2].strip(); i = int(sid[1:])
+        p = P.get(sid) or Bo.seq_settings(k, i)[i - 1]
+        out.append((sid, p, float(c[3])))
+    return out
+def chosen2():  # for each seed and method, at 20 tries: the highest score, and the highest GP mean
+    out = []
+    for m in ("bo", "rand"):
+        for k in range(1, 6):
+            T = trials(m, k, 20)
+            out.append((f"{m}{k}@20-max", max(T, key=lambda t: t[2])[1], max(t[2] for t in T)))
+            pred, _ = Bo.fit([Bo.to_x(p) for _, p, _ in T], [s for _, _, s in T]); mu = pred(np.array([Bo.to_x(p) for _, p, _ in T]))[0]
+            i = int(np.argmax(mu)); out.append((f"{m}{k}@20-gp", T[i][1], T[i][2]))
+    return out
 def chosen():  # (label, params, score on the 56 questions) for every step C run, plus the two references
     out = []
     for m in ("bo", "rand"):
@@ -52,7 +75,7 @@ def run_setting(job):
     return label, rows, None
 
 def main():
-    S = chosen()
+    S = chosen2() if SECOND else chosen()
     for _ in range(2):
         C = cache(); jobs = [(lab, p, set(C[Bo.key(p)])) for lab, p, _ in S if len(set(C[Bo.key(p)]) & {q["n"] for q in QS}) < len(QS)]
         need = sum(len(QS) - len(h & {q["n"] for q in QS}) for _, _, h in jobs) * 0.0013
@@ -76,8 +99,15 @@ def report(S):
           f"Spent in this run about ${spent_here():.2f} (reused answers are free).", "",
           "| Setting | Score on 56 (when chosen) | Score on all | Answers |", "|---|---|---|---|"]
     for lab, s56, s, n in res: L_.append(f"| {lab} | {'' if s56 is None else f'{s56:.3f}'} | {'' if s is None else f'{s:.3f}'} | {n} |")
+    if SECOND:
+        for rule in ("max", "gp"):
+            bo = [get.get(f"bo{k}@20-{rule}") for k in range(1, 6)]; ra = [get.get(f"rand{k}@20-{rule}") for k in range(1, 6)]
+            if None in bo + ra: continue
+            d = [b - r for b, r in zip(bo, ra)]
+            L_ += ["", f"Choice by {'highest score' if rule == 'max' else 'highest GP mean'}, 20 tries each: BO {sum(bo) / 5:.3f}, random {sum(ra) / 5:.3f}; "
+                   f"per seed BO minus random: {', '.join(f'{x:+.3f}' for x in d)}; BO better in {sum(x > 0 for x in d)} of 5."]
     bo = [get.get(f"bo{k}") for k in range(1, 6)]; ra = [get.get(f"rand{k}") for k in range(1, 6)]
-    if None not in bo + ra:
+    if not SECOND and None not in bo + ra:
         d = [b - r for b, r in zip(bo, ra)]
         L_ += ["", f"Mean on all questions: BO's choices {sum(bo) / 5:.3f}, random search's choices (after 40 tries) {sum(ra) / 5:.3f}.",
                f"Per seed, BO minus random: {', '.join(f'{x:+.3f}' for x in d)}; BO better in {sum(x > 0 for x in d)} of 5 seeds."]
