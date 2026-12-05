@@ -1,14 +1,6 @@
 {
  "account": {
-  "is_free_tier": false,
-  "limit": 25,
-  "limit_remaining": 16.347922953999998,
-  "usage": 8.652077046,
-  "rate_limit": {
-   "requests": -1,
-   "interval": "10s",
-   "note": "This field is deprecated and safe to ignore."
-  }
+  "is_free_tier": false
  },
  "free_models": [
   {
