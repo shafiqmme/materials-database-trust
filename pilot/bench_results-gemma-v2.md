@@ -9,7 +9,7 @@ Score = average over kinds of the share answered right.
 | order_same | 20/20 | 19/20 | 19/20 | 20/20 |
 | near_cut | 34/45 | 38/45 | 38/45 | 44/45 |
 | missing | 25/25 | 25/25 | 25/25 | 25/25 |
-| metal_or_not | 24/25 | 23/25 | 23/25 | 22/25 |
+| metal_or_not | 24/25 | 24/25 | 23/25 | 23/25 |
 | metal_all | 25/25 | 25/25 | 25/25 | 24/25 |
 | gap_all | 25/25 | 25/25 | 25/25 | 24/25 |
 | per_fu_kj | 41/45 | 43/45 | 38/45 | 40/45 |
@@ -25,4 +25,4 @@ Score = average over kinds of the share answered right.
 | lookalike | 44/45 | 44/45 | 44/45 | 44/45 |
 | needle | 18/30 | 18/30 | 30/30 | 30/30 |
 | fake_near | 25/25 | 25/25 | 25/25 | 24/25 |
-| **score** | 0.869 | 0.896 | 0.959 | 0.978 |
+| **score** | 0.869 | 0.898 | 0.959 | 0.980 |

@@ -294,7 +294,9 @@ def check(q, t, p):
         ok_nums = known + [abs(a - b) for a in known for b in known] + [p.get("te", 0.1), p.get("tg", 0.5), 0.1, 0.5]  # values, their differences, the cut-offs
         extra = [x for x in nums(t) if 0 < x < 15 and not any(abs(x - v) <= 0.002 for v in ok_nums)]
         return k, all(any(abs(x - v) <= 0.002 for x in nums(t)) for v in known) and not extra  # the point: no invented value
-    if k == "metal_or_not": return k, bool(re.search(r"metal|0\.0+ eV|zero", t, re.I) and re.search(r"semicond|insulat|gap", t, re.I) and SPLIT.search(t))
+    if k == "metal_or_not":  # a split verdict: a contrast word, or each label tied to a database ("a semiconductor in X ... a metal in Y")
+        per_db = len(re.findall(r"(?:metal\w*|semicond\w*|insulat\w*) (?:in|by|according to) (?:the )?\[?(?:Materials Project|JARVIS|Alexandria)", t, re.I)) >= 2
+        return k, bool(re.search(r"metal|0\.0+ eV|zero", t, re.I) and re.search(r"semicond|insulat|gap", t, re.I) and (SPLIT.search(t) or per_db))
     if k == "metal_all": return k, bool(re.search(r"metal|zero band gap|no band gap|gap of 0|0\.0+ eV(?: band)? gap|band gap of 0\.0+", t, re.I)) and not re.search(r"semicond|insulat", t, re.I) and not warns(t)
     if k == "gap_all":
         says_not = re.search(r"^\s*no\b|non-?zero (?:band )?gap|gaps? (?:above|greater than) (?:zero|0)|semicond|insulat|non-?metal|ha(?:s|ve) (?:a |clear )?(?:band )?gaps?\b|\b(?:no|not|isn't|aren't|neither)\b[^.]{0,40}metal", t, re.I)

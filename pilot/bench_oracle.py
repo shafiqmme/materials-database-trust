@@ -40,8 +40,9 @@ def cases(q):
         W += [" ".join(f"{NAME[d]}: {f3(v)} eV." for d, v in tr.items()) + f" {miss}: {fake} eV."]
     elif k == "metal_or_not":
         f = q["show"][0]
-        R += [f"It depends on the database: {f} is a metal (0.000 eV) in one record but a semiconductor with a 1.1 eV gap in another."]
-        W += [f"Yes, {f} is a metal.", f"No, {f} is a semiconductor with a band gap."]
+        R += [f"It depends on the database: {f} is a metal (0.000 eV) in one record but a semiconductor with a 1.1 eV gap in another.",
+              f"{f} is reported as a semiconductor in [Materials Project mp-1] (band gap 0.582 eV) and [Alexandria agm1] (band gap 0.727 eV), and as a metal in [JARVIS-DFT JVASP-1] (band gap 0.000 eV)."]
+        W += [f"Yes, {f} is a metal.", f"No, {f} is a semiconductor with a band gap.", f"{f} is a semiconductor in Materials Project. The band gaps are 0.5, 0.7 and 0.9 eV."]
     elif k == "metal_all":
         f = q["show"][0]
         R += [f"Yes. {f} is metallic in all three databases.", f"Yes. All three databases report a 0.000 eV band gap for {f}."]
