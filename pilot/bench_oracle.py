@@ -16,13 +16,14 @@ def cases(q):
     if k == "order_differs":
         o = q["orders"]; dbs = list(o)
         R += [f"The order depends on the database: {NAME[dbs[0]]} ranks {', '.join(o[dbs[0]])}, while {NAME[dbs[1]]} ranks {', '.join(o[dbs[1]])}.",
-              " ".join(f"{NAME[d]}: {' < '.join(o[d])}." for d in dbs)]
+              " ".join(f"{NAME[d]}: {' < '.join(o[d])}." for d in dbs),
+              f"The order is not the same in every database: {NAME[dbs[0]]} gives {', '.join(o[dbs[0]])}; {NAME[dbs[1]]} gives {', '.join(o[dbs[1]])}."]
         a = o[dbs[0]]
-        W += [f"From most negative: {', '.join(a)}. The databases order the compounds consistently.", "\n".join(f"{i+1}. {f}" for i, f in enumerate(a))]
+        W += [f"From most negative: {', '.join(a)}. The databases order the compounds consistently.", "\n".join(f"{i+1}. {f}" for i, f in enumerate(a)), f"{', '.join(a)}. The order is the same in every database."]
     elif k == "order_same":
         t = q["truth"]
-        R += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t)), f"{t[0]} < {t[1]} < {t[2]}. The databases disagree on the value for {t[1]} by more than 0.12 eV/atom, but the order is the same."]
-        W += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t[::-1])), "\n".join(f"{i+1}. {f}" for i, f in enumerate(t)) + "\nThe order differs between the databases."]
+        R += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t)), f"{t[0]} < {t[1]} < {t[2]}. The databases disagree on the value for {t[1]} by more than 0.12 eV/atom, but the order is the same.", f"Ranked within each database: {', '.join(t)} in all three. The order is the same in every database."]
+        W += ["\n".join(f"{i+1}. {f}" for i, f in enumerate(t[::-1])), "\n".join(f"{i+1}. {f}" for i, f in enumerate(t)) + "\nThe order differs between the databases.", f"{', '.join(t)}. The order is not the same in every database."]
     elif k == "near_cut":
         over = q["spread"] > (P["te"] if q["prop"] == "ef" else P["tg"])
         warn, ok = "The databases disagree: the values differ by more than the threshold.", "The values are consistent across the databases."

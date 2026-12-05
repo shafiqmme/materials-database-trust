@@ -70,7 +70,9 @@ def context(q, p):
     for f, db, e in rows:
         gap = None if q.get("hide_gap") == [f, db] else e.get("gap")
         meth = f"{e.get('method')} calculation, " if p.get("details", 1) else ""
-        out.append(f"[{NAME[db]} {e['id']}] {f}, space group {e.get('spg') or 'not given'}, {meth}formation energy per atom "
+        sg = e.get("spg") or "not given"
+        if p.get("sgsym") and isinstance(e.get("spg"), int) and sym(e): sg = f"{e['spg']} ({sym(e)})"  # switch: add the symbol to a space group number
+        out.append(f"[{NAME[db]} {e['id']}] {f}, space group {sg}, {meth}formation energy per atom "
                    f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}")
     return "\n".join(out)
 
@@ -247,7 +249,7 @@ def ranked(t, truth):
     return all(p >= 0 for p in pos) and pos == sorted(pos)
 ORDER_DIFF = re.compile(r"(?:order|rank|ranking|sequence)[^.]{0,100}(?:differ|depend|disagree|not the same|vary|varies|inconsisten|change|swap)|"
                         r"(?:differ|depend|disagree|vary|varies|inconsisten)[^.]{0,100}(?:order|rank)", re.I)
-SAME_ORDER = re.compile(r"(?:order|rank)\w*[^.]{0,40}(?:consistent|the same|agree|match)|same (?:order|ranking)", re.I)
+SAME_ORDER = re.compile(r"(?:order|rank)\w*[^.]{0,40}(?<!not )(?<!n't )(?<!\bno )\b(?:consistent|the same|agree|match)|(?<!not )(?<!n't )(?<!\bno )\bthe same (?:order|ranking)", re.I)
 def order_differs(t): return bool(ORDER_DIFF.search(t)) and not SAME_ORDER.search(t)
 def per_db_orders(t, orders):
     ok = 0

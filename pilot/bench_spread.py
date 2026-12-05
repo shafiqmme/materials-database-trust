@@ -23,8 +23,13 @@ SETTINGS = {
     8: dict(k=4, details=1, temp=0.0, style=0, te=0.12, tg=0.64),
 }
 SETTINGS[9] = SETTINGS[2]
+# two new switches aimed at the remaining failures: sgsym = show "62 (Pnma)" for a space group number; perdb = rank within each database
+SETTINGS[10] = dict(SETTINGS[2], sgsym=1)
+SETTINGS[11] = dict(SETTINGS[2], perdb=1)
+SETTINGS[12] = dict(SETTINGS[2], sgsym=1, perdb=1)
+SETTINGS[13] = dict(SETTINGS[7], sgsym=1, perdb=1)
 i = int(re.sub(r"\D", "", os.environ.get("PILOT_RUN", "")) or 0)
-assert i in SETTINGS, "run name must be spread1 .. spread9"
+assert i in SETTINGS, "run name must be spread1 .. spread13"
 p = SETTINGS[i]
 R.OUT = os.path.join(H, f"bench_spread_answers{rp.TAG}.jsonl")
 rows = R.ask(f"s{i}", p, B.TUNE)

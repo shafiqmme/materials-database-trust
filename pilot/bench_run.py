@@ -18,9 +18,12 @@ if rp.MODEL.startswith("codex"): OLD, BEST = dict(OLD, temp=None), dict(BEST, te
 SMOKE = os.environ.get("PILOT_RUN") == "smoke"
 OUT = os.path.join(H, f"bench_answers{rp.TAG}.jsonl")
 
+PERDB = ("\n\nWhen you compare or rank compounds, rank them separately within each database first. If the order is not the same in every "
+         "database, say so and give each database's order; if it is the same, say that.")  # switch "perdb"
+
 def ask(tag, p, Qs):
     have = {(r["tag"], r["n"]) for r in rp.rd(OUT) if "error" not in r}
-    rp.SYSTEM = S.prompt(p); rp.TEMP = p["temp"]
+    rp.SYSTEM = S.prompt(p) + (PERDB if p.get("perdb") else ""); rp.TEMP = p["temp"]
     with open(OUT, "a") as fo:
         for q in Qs:
             if (tag, q["n"]) in have: continue
