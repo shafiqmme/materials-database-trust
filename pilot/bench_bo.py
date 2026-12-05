@@ -10,10 +10,12 @@ Fixed: one record per database; agreement thresholds 0.12 eV/atom and 0.64 eV (t
 Plan: 10 random settings, then rounds of 5 chosen by a Gaussian-process model (expected improvement; a batch is filled by
 pretending the earlier picks scored their predicted value), then the 3 best settings asked again to check for luck.
 Settings in a batch run in parallel. Stops before the spend passes BO_BUDGET dollars (default 2.80).
+Repeats: a run named bo2, bo3, ... uses seed 20261205 + (k - 1) for its 10 random starts and BO's own sampling; rand2, rand3, ...
+use seed 20261299 + (k - 1) for their 40 random settings and are compared with the 10 starts of the BO run with the same k.
 A run named "rand..." is the random-search baseline instead: 40 random settings (plus BO's 10 random starts when compared).
 Writes bench_bo_answers{TAG}.jsonl (resumable) and bench_bo_results{TAG}.md. The test questions are never used here.
 """
-import json, os, sys, io, math, time, contextlib, collections
+import json, os, re, sys, io, math, time, contextlib, collections
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
@@ -81,8 +83,10 @@ def run_batch(jobs):
             else: ok = False; print(f"setting {sid} stopped after {len(rows)} answers: {err}")
     return ok
 
+SEED_K = int(re.sub(r"\D", "", os.environ.get("PILOT_RUN", "")) or 1)  # repeat number: bo/rand = 1, bo2/rand2 = 2, ... (rand k pairs with bo k)
+
 def main_random():  # baseline: 40 more random settings (the first 10 are BO's own random starts, shared by both methods)
-    rng = np.random.default_rng(20261299); print(len(B.TUNE), "tuning questions, random search", flush=True)
+    rng = np.random.default_rng(20261299 + SEED_K - 1); print(len(B.TUNE), f"tuning questions, random search, repeat {SEED_K}", flush=True)
     xs = [rand_x(rng) for _ in range(40)]; ok = True
     for b in range(8):
         if not ok: break
@@ -90,7 +94,7 @@ def main_random():  # baseline: 40 more random settings (the first 10 are BO's o
     print(f"random search done; spent ${spent(load()):.2f}")
 
 def main():
-    rng = np.random.default_rng(20261205); print(len(B.TUNE), "tuning questions", flush=True)
+    rng = np.random.default_rng(20261205 + SEED_K - 1); print(len(B.TUNE), f"tuning questions, BO repeat {SEED_K}", flush=True)
     starts = [(f"s{i+1:02d}", to_p(rand_x(rng))) for i in range(START)]
     ok = run_batch(starts)
     for rnd in range(ROUNDS):
