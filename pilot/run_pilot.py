@@ -47,7 +47,7 @@ def records_text(formula, dbs):
 def openrouter_free(user):
     """OpenRouter model: any ':free' one, or a paid one on the short PAID list (the key's own credit limit caps the spend), key OPENROUTER_FREE_KEY"""
     assert MODEL.endswith(":free") or MODEL in PAID, "refusing a paid model: " + MODEL
-    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 4000 if "nemotron" in MODEL else 1500, "usage": {"include": True}, **({"temperature": TEMP} if TEMP is not None else {})}).encode()
+    body = json.dumps({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 4000, "usage": {"include": True}, **({"temperature": TEMP} if TEMP is not None else {})}).encode()
     for t in range(8):
         req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=body, headers={"content-type": "application/json", "authorization": "Bearer " + os.environ["OPENROUTER_FREE_KEY"], "user-agent": "materials-trust-pilot/0.1"})
         try:
