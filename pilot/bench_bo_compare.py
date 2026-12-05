@@ -1,11 +1,10 @@
-"""BO vs random search on the tuning questions, same budget (50 settings each; the first 10 random settings are shared).
-No model calls: reads bench_bo_answers-gemma-bo.jsonl and bench_bo_answers-gemma-rand.jsonl.
+"""BO vs random search on the tuning questions: 5 paired repeats, 50 settings per method per repeat.
 
-Random search was run once (seed 20261299 for its own 40 settings). Its expected best-so-far curve and 95% range come from
-1000 simulated random-search runs, each drawing 50 settings with replacement from its 50 scored settings (seed 1). Drawing with
-replacement matters: plain reshuffling would put its one lucky 1.000 setting into every simulated run. BO is compared on first asks only (its 3 repeats are left out).
-Also compares how good the 40 chosen settings are (BO's picks vs random's), which still shows learning when the best-so-far
-curves are flat. Writes bench_bo_compare.md and bench_bo_compare.png."""
+Repeat k: BO run bo{k} (seed 20261205 + k - 1; the first run is named "bo") and random run rand{k} (seed 20261299 + k - 1; the first
+is "rand"). Within a repeat both methods share the same 10 random starting settings (from the BO run), then BO chooses 40 settings
+and random search draws 40 at random. BO's 3 repeat asks are left out. No model calls: reads bench_bo_answers-gemma-{bo,rand}{k}.jsonl.
+Compares (1) best score so far and (2) how good the 40 chosen settings are, which still shows learning when the best-so-far curves
+are flat. Writes bench_bo_compare.md and bench_bo_compare.png."""
 import os, sys, io, contextlib, collections
 import numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
@@ -13,44 +12,51 @@ with contextlib.redirect_stdout(io.StringIO()): import bench_bo as BB
 
 def scores(path, keep):
     S = collections.OrderedDict()
+    if not os.path.exists(path): return S
     for r in BB.rp.rd(path): S.setdefault(r["sid"], []).append(r)
     return collections.OrderedDict((sid, BB.score(rows, rows[0]["params"])[0]) for sid, rows in S.items() if len(rows) == len(BB.B.TUNE) and keep(sid))
 
-bo = scores(os.path.join(H, "bench_bo_answers-gemma-bo.jsonl"), lambda s: not s.startswith("r_"))
-rd = scores(os.path.join(H, "bench_bo_answers-gemma-rand.jsonl"), lambda s: s.startswith("x"))
-start = [v for s, v in bo.items() if s.startswith("s")]; bo_picks = [v for s, v in bo.items() if s.startswith("b")]; rd_picks = list(rd.values())
-bo_curve = np.maximum.accumulate(list(bo.values())); pool = np.array(start + rd_picks)
-rng = np.random.default_rng(1); sims = np.array([np.maximum.accumulate(rng.choice(pool, 50)) for _ in range(1000)])  # with replacement: a new random run each time
-r_mean, r_lo, r_hi = sims.mean(0), np.percentile(sims, 2.5, 0), np.percentile(sims, 97.5, 0)
-best = max(pool.max(), bo_curve[-1])
+def first(curve, t): i = int(np.argmax(curve >= t)); return i + 1 if curve[i] >= t else None
+R = []
+for k in range(1, 6):
+    sfx = "" if k == 1 else str(k)
+    bo = scores(os.path.join(H, f"bench_bo_answers-gemma-bo{sfx}.jsonl"), lambda s: not s.startswith("r_"))
+    rd = scores(os.path.join(H, f"bench_bo_answers-gemma-rand{sfx}.jsonl"), lambda s: s.startswith("x"))
+    start = [v for s, v in bo.items() if s.startswith("s")]; bp = [v for s, v in bo.items() if s.startswith("b")]; rp_ = list(rd.values())
+    if len(start) < 10 or len(bp) < 40 or len(rp_) < 40: print(f"repeat {k}: incomplete ({len(start)} starts, {len(bp)} BO, {len(rp_)} random); left out"); continue
+    R.append(dict(k=k, start=start, bo=bp, rd=rp_, cb=np.maximum.accumulate(start + bp), cr=np.maximum.accumulate(start + rp_)))
 
-def first(curve, t): i = np.argmax(curve >= t); return int(i) + 1 if curve[i] >= t else None
-L = ["# BO vs random search (Gemma, 209 tuning questions, 50 settings each)", "",
-     f"Shared start: the same 10 random settings (best {max(start):.3f}, mean {np.mean(start):.3f}). "
-     f"Random search: 40 more random settings (best {max(rd_picks):.3f}). BO: 40 settings chosen by BO (best {max(bo_picks):.3f}).", "",
-     "## Best score so far", "", "| settings tried | BO | random search: expected | random search: 95% range |", "|---|---|---|---|"]
-for n in (10, 15, 20, 25, 30, 40, 50): L.append(f"| {n} | {bo_curve[n - 1]:.3f} | {r_mean[n - 1]:.3f} | {r_lo[n - 1]:.3f} to {r_hi[n - 1]:.3f} |")
-L += ["", "## How good the 40 chosen settings are", "", "| | BO's 40 | random's 40 |", "|---|---|---|",
-      f"| mean score | {np.mean(bo_picks):.3f} | {np.mean(rd_picks):.3f} |",
-      f"| median score | {np.median(bo_picks):.3f} | {np.median(rd_picks):.3f} |",
-      f"| settings scoring 0.99 or more | {sum(v >= 0.99 for v in bo_picks)} | {sum(v >= 0.99 for v in rd_picks)} |",
-      f"| settings scoring 0.98 or more | {sum(v >= 0.98 for v in bo_picks)} | {sum(v >= 0.98 for v in rd_picks)} |"]
-for t in (0.98, 0.99, 1.0):
-    hit = (sims >= t).any(1); n = [first(s, t) for s in sims if (s >= t).any()]
-    L.append(f"| settings needed to reach {t:.2f} | {first(bo_curve, t) or 'never'} | "
-             + (f"{np.median(n):.0f} (median, when reached; reached in {hit.mean():.0%} of simulated runs)" if n else "never") + " |")
-# difference in mean quality of the picks: bootstrap 95% range
-d = [np.mean(rng.choice(bo_picks, len(bo_picks))) - np.mean(rng.choice(rd_picks, len(rd_picks))) for _ in range(2000)]
-L += ["", f"BO's picks minus random's picks, mean score: {np.mean(bo_picks) - np.mean(rd_picks):+.3f} (95% range {np.percentile(d, 2.5):+.3f} to {np.percentile(d, 97.5):+.3f}).",
-      f"Random settings at or above 0.99: {sum(pool >= 0.99)} of {len(pool)}."]
+L = [f"# BO vs random search (Gemma, {len(BB.B.TUNE)} tuning questions): {len(R)} paired repeats, 50 settings per method each", "",
+     "Each repeat: the same 10 random starting settings for both methods, then 40 chosen by BO or drawn at random.", "",
+     "| repeat | best of the 10 starts | BO: best of 50 | random: best of 50 | BO: settings to reach 0.99 | random: settings to reach 0.99 | "
+     "BO's 40: mean | random's 40: mean | BO's 40: at or above 0.99 | random's 40: at or above 0.99 |", "|---" * 10 + "|"]
+for r in R:
+    L.append(f"| {r['k']} | {max(r['start']):.3f} | {r['cb'][-1]:.3f} | {r['cr'][-1]:.3f} | {first(r['cb'], 0.99) or 'never'} | {first(r['cr'], 0.99) or 'never'} | "
+             f"{np.mean(r['bo']):.3f} | {np.mean(r['rd']):.3f} | {sum(v >= 0.99 for v in r['bo'])} | {sum(v >= 0.99 for v in r['rd'])} |")
+if R:
+    d = np.array([np.mean(r["bo"]) - np.mean(r["rd"]) for r in R]); wins = int((d > 0).sum())
+    hb, hr = [first(r["cb"], 0.99) for r in R], [first(r["cr"], 0.99) for r in R]
+    L += ["", "## Summary over repeats", "",
+          f"- BO's 40 settings scored higher on average than random's 40 in {wins} of {len(R)} repeats; mean difference {d.mean():+.3f} "
+          f"(smallest {d.min():+.3f}, largest {d.max():+.3f}). Chance of {wins} or more wins out of {len(R)} if neither method were better "
+          f"(sign test, one-sided): {sum(__import__('math').comb(len(R), j) for j in range(wins, len(R) + 1)) / 2 ** len(R):.3f}.",
+          f"- Reached 0.99 within 50 settings: BO in {sum(h is not None for h in hb)} of {len(R)} repeats, random search in {sum(h is not None for h in hr)} of {len(R)}.",
+          f"- Best of 50, mean over repeats: BO {np.mean([r['cb'][-1] for r in R]):.3f}, random search {np.mean([r['cr'][-1] for r in R]):.3f}.",
+          f"- Settings at or above 0.99 among the 40 chosen, total over repeats: BO {sum(sum(v >= 0.99 for v in r['bo']) for r in R)} of {40 * len(R)}, "
+          f"random search {sum(sum(v >= 0.99 for v in r['rd']) for r in R)} of {40 * len(R)}."]
 open(os.path.join(H, "bench_bo_compare.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
 
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 x = np.arange(1, 51); fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
-ax[0].fill_between(x, r_lo, r_hi, color="#bbb", alpha=0.5, label="random search, 95% range"); ax[0].plot(x, r_mean, color="#666", label="random search, expected")
-ax[0].plot(x, bo_curve, color="#c0392b", lw=2, label="BO"); ax[0].axvline(10.5, color="k", ls=":", lw=1)
-ax[0].set(xlabel="settings tried", ylabel="best tuning score so far", title="Best so far"); ax[0].legend(fontsize=8, loc="lower right")
-ax[1].scatter(np.arange(11, 51), bo_picks, color="#c0392b", s=18, label="BO's picks"); ax[1].scatter(np.arange(11, 51), rd_picks, color="#666", s=18, marker="x", label="random picks")
-ax[1].scatter(np.arange(1, 11), start, color="k", s=18, marker="s", label="shared random start")
-ax[1].set(xlabel="setting number", ylabel="tuning score", title="Every setting tried"); ax[1].legend(fontsize=8, loc="lower right")
+for r in R: ax[0].plot(x, r["cr"], color="#888", lw=0.8, alpha=0.6); ax[0].plot(x, r["cb"], color="#c0392b", lw=0.8, alpha=0.6)
+if R:
+    ax[0].plot(x, np.mean([r["cr"] for r in R], 0), color="#555", lw=2.2, label=f"random search (mean of {len(R)})")
+    ax[0].plot(x, np.mean([r["cb"] for r in R], 0), color="#c0392b", lw=2.2, label=f"BO (mean of {len(R)})")
+ax[0].axvline(10.5, color="k", ls=":", lw=1); ax[0].set(xlabel="settings tried", ylabel="best tuning score so far", title="Best so far (thin: each repeat)")
+ax[0].legend(fontsize=8, loc="lower right")
+for i, r in enumerate(R):
+    ax[1].scatter(np.full(40, i + 0.85) + np.random.default_rng(i).uniform(-0.08, 0.08, 40), r["rd"], color="#888", s=10, marker="x")
+    ax[1].scatter(np.full(40, i + 1.15) + np.random.default_rng(i + 9).uniform(-0.08, 0.08, 40), r["bo"], color="#c0392b", s=10)
+    ax[1].hlines([np.mean(r["rd"]), np.mean(r["bo"])], [i + 0.72, i + 1.02], [i + 0.98, i + 1.28], colors=["#333", "#7b241c"], lw=2)
+ax[1].set(xticks=range(1, len(R) + 1), xlabel="repeat (grey: random's 40, red: BO's 40; bars = means)", ylabel="tuning score", title="The 40 chosen settings")
 fig.tight_layout(); fig.savefig(os.path.join(H, "bench_bo_compare.png"), dpi=150)
