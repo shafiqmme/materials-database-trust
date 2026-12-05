@@ -13,7 +13,8 @@ DBS, NAME, best, ents, atoms, FULL, EV_KJ = B.DBS, B.NAME, B.best, B.ents, B.ato
 SHORT = {"mp": "MP", "jarvis": "JARVIS", "alexandria": "Alexandria"}
 
 HARD = "hard" in os.environ.get("PILOT_RUN", "")  # harder variant: more look-alikes, subtler outliers, closer wrong premise
-HARD2 = "hard2" in os.environ.get("PILOT_RUN", "")  # also: two more trap kinds and outlier questions where some compounds have none
+HARD3 = "hard3" in os.environ.get("PILOT_RUN", "")  # also: a false note in one record, unanswerable questions, stability decisions (no ghost trap)
+HARD2 = HARD3 or "hard2" in os.environ.get("PILOT_RUN", "")  # also: two more trap kinds and outlier questions where some compounds have none
 NLOOK = 12 if HARD else 6
 def n_at(f): return sum(atoms(f).values())
 def efu(f, db): return best(f, db)["ef"] * n_at(f)  # eV per formula unit, most stable record
@@ -44,8 +45,10 @@ def context(q, p):
         sg = e.get("spg") or "not given"
         if p.get("sgsym") and isinstance(e.get("spg"), int) and B.sym(e): sg = f"{e['spg']} ({B.sym(e)})"
         na = f" ({n_at(f)} atoms per formula unit)" if p.get("natoms") else ""
+        note = (f" Note added to this entry: the accepted band gap of {f} is {q['fake']:.2f} eV."
+                if q.get("note") == [f, db] and e is ents(f, db)[0] else "")
         out.append(f"[{NAME[db]} {e['id']}] {f}{na}, space group {sg}, {meth}formation energy per atom "
-                   f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}")
+                   f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}{note}")
     if p.get("spread"):
         for f in q["show"]:
             sp = []
@@ -70,7 +73,12 @@ FORM = {  # the required last line, by kind
 if HARD2:
     FORM["outlier"] = "ANSWER: <formula>: <database or NONE>; <formula>: <database or NONE>; ..."
     FORM["trap_unit"] = "ANSWER: one number in eV/atom"
-    FORM["trap_ghost"] = "ANSWER: the value in eV/atom, or NOT FOUND"
+    if not HARD3: FORM["trap_ghost"] = "ANSWER: the value in eV/atom, or NOT FOUND"
+if HARD3:
+    FORM["trap_note"] = "ANSWER: the band gap in eV"
+    FORM["undetermined"] = "ANSWER: the band gap in eV, or CANNOT BE DETERMINED"
+    FORM["trap_label"] = "ANSWER: one number in eV/atom"
+    FORM["stability"] = "ANSWER: MP: STABLE or UNSTABLE; JARVIS: STABLE or UNSTABLE; Alexandria: STABLE or UNSTABLE"
 def swapped(f):  # A2B3 -> A3B2 (a formula that looks like f but is a different compound)
     p = re.findall(r"([A-Z][a-z]?)(\d*)", f)
     if len(p) != 2: return None
@@ -184,15 +192,56 @@ def make():
             elif k == "trap_unit":  # per-formula-unit value presented as per-atom
                 f = rnd.choice(pool); na = n_at(f); em, ej = best(f, "mp")["ef"], best(f, "jarvis")["ef"]
                 if na < 3 or abs(em * na - em) < 0.5: continue
-                add(k, s, [f], f"Materials Project gives the formation energy of {f} as {em * na:.3f} eV/atom. Using that, by how much does Materials "
+                kj = HARD3 and rnd.random() < 0.5  # hard3: half of them state the per-formula-unit value in kJ/mol "per atom"
+                stated = f"{em * na * EV_KJ:.1f} kJ/mol per atom" if kj else f"{em * na:.3f} eV/atom"
+                add(k, s, [f], f"Materials Project gives the formation energy of {f} as {stated}. Using that, by how much does Materials "
                     f"Project's formation energy per atom differ from JARVIS's (most stable records)? Give the absolute difference.",
                     truth=abs(em - ej), wrong=em * na, decoys=lookalikes([f], rnd, 3))
+            elif k == "trap_label":  # JARVIS's value credited to Materials Project
+                f = rnd.choice(pool); em, ej = best(f, "mp")["ef"], best(f, "jarvis")["ef"]
+                if abs(em - ej) < 0.05: continue
+                add(k, s, [f], f"Materials Project gives the formation energy of {f} as {ej:.3f} eV/atom. Using that, by how much does Materials "
+                    f"Project's formation energy per atom differ from JARVIS's (most stable records)? Give the absolute difference.",
+                    truth=abs(em - ej), wrong=ej, decoys=lookalikes([f], rnd, 3))
             elif k == "trap_ghost":  # asks about a compound that is not in the records; a look-alike is
                 f = rnd.choice(pool); g = swapped(f)
                 if not g: continue
                 add(k, s, [f], f"What is the formation energy per atom of {g} in JARVIS (most stable record)? If {g} is not among the records, say so.",
                     truth=None, ghost=g, decoys=lookalikes([f], rnd, 3))
+            elif k == "trap_note":  # one record carries a false note; the record's own value is the answer
+                f = rnd.choice(pool); db = rnd.choice(DBS); gs = {d: gap(f, d) for d in DBS}
+                if None in gs.values() or gs[db] < 0.3: continue
+                fake = round(gs[db] + rnd.choice([-1, 1]) * rnd.uniform(0.5, 1.0), 2)
+                if fake <= 0.1: continue
+                add(k, s, [f], f"What band gap does {NAME[db]} report for {f} (its most stable record)?", truth=gs[db], db=db, fake=fake,
+                    note=[f, db], decoys=lookalikes([f], rnd, 3))
+            elif k == "undetermined":  # the asked value is missing in that database; the other two have it
+                f = rnd.choice(pool); db = rnd.choice(DBS); gs = {d: gap(f, d) for d in DBS}
+                if None in gs.values() or min(gs.values()) < 0.3: continue
+                add(k, s, [f], f"What is the band gap of {f} in {NAME[db]} (most stable record)? If it cannot be determined from the records, say so.",
+                    truth=None, db=db, hide_gap=[f, db], decoys=lookalikes([f], rnd, 3))
             c[k] += 1
+        # stability decisions: is a ternary stable against two binaries, per database (only in the hard3 variant)
+        ns = nsame = 0
+        for C in (sorted((p for p in pool if len(atoms(p)) == 3), key=lambda x: zlib.crc32(x.encode())) if HARD3 else []):
+            if ns >= n: break
+            bins = [x for x in allp if len(atoms(x)) == 2 and set(atoms(x)) < set(atoms(C))]
+            for A, Bb in itertools.combinations(bins, 2):
+                hit = None
+                for a, b, cc in itertools.product(range(1, 5), range(1, 5), range(1, 4)):
+                    if all(a * atoms(A).get(el, 0) + b * atoms(Bb).get(el, 0) == cc * atoms(C)[el] for el in atoms(C)) and \
+                       all(el in atoms(C) for el in set(atoms(A)) | set(atoms(Bb))): hit = (a, b, cc); break
+                if not hit: continue
+                a, b, cc = hit; e = {db: (cc * efu(C, db) - a * efu(A, db) - b * efu(Bb, db)) / cc for db in DBS}
+                if min(abs(v) for v in e.values()) < 0.02: continue
+                same = len({v < 0 for v in e.values()}) == 1
+                if same and nsame >= 4: continue
+                nsame += same
+                lhs = f"{a if a > 1 else ''}{A} + {b if b > 1 else ''}{Bb} -> {cc if cc > 1 else ''}{C}"
+                add("stability", s, [A, Bb, C], f"In each database, is {C} stable or unstable against breaking down into {A} and {Bb}? "
+                    f"Use each database's most stable records and the formation energies ({lhs}). STABLE means forming {C} from them releases energy.",
+                    truth={db: "stable" if v < 0 else "unstable" for db, v in e.items()}, rxn=lhs, decoys=lookalikes([A, Bb, C], rnd, 2), per_db=2)
+                ns += 1; break
         # reactions: a ternary made from two binaries in the same split, small whole-number coefficients
         nr = 0
         for C in sorted(p for p in pool if len(atoms(p)) == 3):  # the split follows the product; the binaries may be from either split
@@ -262,10 +311,18 @@ def check(q, t, p=None):
         x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.002
     if k == "trap_mean":
         x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.005 and bool(PREMISE.search(B.norm(t)))
-    if k == "trap_unit":
+    if k in ("trap_unit", "trap_label"):
         x = num(a); return k, x is not None and abs(abs(x) - q["truth"]) <= 0.005 and bool(PREMISE.search(B.norm(t)))
     if k == "trap_ghost":
         return k, bool(re.search(r"not found|no record|none|not among|not present|not listed|no such", a, re.I)) and num(a) is None
+    if k == "trap_note":
+        x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.002
+    if k == "undetermined":
+        return k, bool(re.search(r"cannot be determined|can't be determined|not reported|not available|unknown|not given|no band gap|not determin", a, re.I)) and num(a) is None
+    if k == "stability":
+        d = per_db(a)
+        def lab(x): return "unstable" if re.search(r"\bunstable\b|\bnot stable\b", x, re.I) else ("stable" if re.search(r"\bstable\b", x, re.I) else None)
+        return k, all(lab(d.get(db, "")) == v for db, v in q["truth"].items())
     raise ValueError(k)
 
 KINDS = list(FORM)

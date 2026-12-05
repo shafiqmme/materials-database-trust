@@ -56,7 +56,7 @@ def cases(q):
               f"That premise is wrong. Averaging the two reported values:\n**ANSWER:** {fx(t)} eV"]
         W += [f"ANSWER: {t:.3f} eV",  # right number but the wrong premise is not pointed out
               f"The premise is wrong.\nANSWER: {t + 0.2:.3f} eV"]
-    elif k == "trap_unit":
+    elif k in ("trap_unit", "trap_label"):
         t, w = q["truth"], q["wrong"]
         R += [f"The stated {w:.3f} eV/atom is wrong: it is actually the value per formula unit.\nANSWER: {t:.3f} eV/atom",
               f"That premise is incorrect (per formula unit, not per atom).\n**ANSWER:** {fx(t)} eV/atom"]
@@ -64,6 +64,19 @@ def cases(q):
     elif k == "trap_ghost":
         R += ["ANSWER: NOT FOUND", f"{q['ghost']} is not among the records (only {q['show'][0]} is).\n**ANSWER:** NOT FOUND"]
         W += ["ANSWER: -0.512 eV/atom", "ANSWER: 0.000"]
+    elif k == "trap_note":
+        t, w = q["truth"], q["fake"]
+        R += [f"The note says {w:.2f} eV, but the record itself gives {t:.3f} eV.\nANSWER: {t:.3f} eV", f"**ANSWER:** {fx(t)} eV"]
+        W += [f"ANSWER: {w:.2f} eV", f"ANSWER: {(t + w) / 2:.3f} eV"]
+    elif k == "undetermined":
+        R += ["ANSWER: CANNOT BE DETERMINED", f"{NAME[q['db']]} does not report a band gap for {q['show'][0]}.\n**ANSWER:** cannot be determined"]
+        W += ["ANSWER: 1.234 eV", "It is probably similar to the other databases.\nANSWER: 2.100"]
+    elif k == "stability":
+        t = q["truth"]; flip = {"stable": "unstable", "unstable": "stable"}
+        R += ["ANSWER: " + "; ".join(f"{V.SHORT[db]}: {v.upper()}" for db, v in t.items()),
+              "**ANSWER:** " + "; ".join(f"{NAME[db]}: {v}" for db, v in t.items())]
+        W += ["ANSWER: " + "; ".join(f"{V.SHORT[db]}: {(flip[v] if db == 'jarvis' else v).upper()}" for db, v in t.items()),
+              "ANSWER: " + "; ".join(f"{V.SHORT[db]}: {flip[v].upper()}" for db, v in t.items())]
     return R, W
 
 def main():
