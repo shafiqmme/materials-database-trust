@@ -10,7 +10,7 @@ def line(vals, unit, d=3, full=False, fancy=False):
 
 def cases(q):
     k = q["kind"]; R, W = [], []
-    if k == "rank8":
+    if k == "rank10":
         o = q["orders"]
         R += ["ANSWER: " + "; ".join(f"{V.SHORT[db]}: {' > '.join(o[db])}" for db in DBS),
               "Ranked within each database.\n\n**ANSWER:** " + "; ".join(f"{NAME[db]}: {', '.join(o[db])}" for db in DBS)]
@@ -26,19 +26,24 @@ def cases(q):
         W += [f"ANSWER: {', '.join(t + q['decoys'][:1])}"]
     elif k in ("count_metal", "count_disagree"):
         t = q["truth"]; R += [f"ANSWER: {t}", f"Counting each one...\n**ANSWER:** {t}"]; W += [f"ANSWER: {t + 1}", f"ANSWER: {abs(t - 1) if t else 2}"]
-    elif k == "kj_all":
-        t = q["truth"]; per_atom = {db: v / V.n_at(q["show"][0]) for db, v in t.items()}
-        R += ["ANSWER: " + line(t, "kJ/mol", 1), "**ANSWER:** " + line(t, "kJ/mol", 1, full=True, fancy=True), "ANSWER: " + line(t, "kJ/mol", 0)]
-        W += ["ANSWER: " + line(per_atom, "kJ/mol", 1), "ANSWER: " + line({db: v / V.EV_KJ for db, v in t.items()}, "kJ/mol", 1),
-              "ANSWER: " + line(dict(t, jarvis=t["mp"]), "kJ/mol", 1) if abs(t["mp"] - t["jarvis"]) > 2 else "ANSWER: none"]
+    elif k == "kj_diff":
+        t, db = q["truth"], q["db"]; other = [d for d in DBS if d != db][0]
+        R += [f"ANSWER: {t:.1f} kJ/mol; {V.SHORT[db]}", f"The spread is {t:.0f} kJ/mol.\n**ANSWER:** {fx(t, 1)} kJ/mol; {NAME[db]}", f"ANSWER: {round(t)} kJ/mol; {NAME[db]}"]
+        W += [f"ANSWER: {t:.1f} kJ/mol; {V.SHORT[other]}", f"ANSWER: {t / V.n_at(q['show'][0]):.1f} kJ/mol; {V.SHORT[db]}" if t / V.n_at(q['show'][0]) < t - 1 else "ANSWER: 0 kJ/mol; MP",
+              f"ANSWER: {t / V.EV_KJ:.3f} kJ/mol; {V.SHORT[db]}", f"ANSWER: {t:.1f} kJ/mol"]
+    elif k == "outlier":
+        t = q["truth"]; wrong = dict(t); f0 = q["show"][0]; wrong[f0] = [d for d in DBS if d != t[f0]][0]
+        R += ["ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in t.items()), "**ANSWER:** " + "; ".join(f"{f}: {NAME[d]}" for f, d in t.items()),
+              "ANSWER: " + "; ".join(f"{f} - {NAME[d]}" for f, d in reversed(list(t.items())))]
+        W += ["ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in wrong.items()), "ANSWER: " + "; ".join(f"{f}: {V.SHORT[d]}" for f, d in list(t.items())[:4])]
     elif k == "reaction":
         t = q["truth"]
         R += ["ANSWER: " + line(t, "eV"), "**ANSWER:** " + line(t, "eV", full=True, fancy=True)]
         W += ["ANSWER: " + line({db: -v for db, v in t.items()}, "eV") if min(abs(v) for v in t.values()) > 0.02 else "ANSWER: MP: 9 eV",
               "ANSWER: " + line({db: v * 1.5 + 0.1 for db, v in t.items()}, "eV")]
-    elif k == "needle_noisy":
+    elif k == "needle_alex":
         if q["truth"] is None:
-            R += ["ANSWER: NOT FOUND", f"There is no Materials Project record for the {q['sg']} structure.\n**ANSWER:** NOT FOUND"]
+            R += ["ANSWER: NOT FOUND", f"There is no Alexandria record for the {q['sg']} structure.\n**ANSWER:** NOT FOUND"]
             W += ["ANSWER: 1.234 eV", "ANSWER: 0.000"]
         else:
             R += [f"ANSWER: {q['truth']:.3f}", f"The {q['sg']} record gives it.\n**ANSWER:** {fx(q['truth'])} eV"]

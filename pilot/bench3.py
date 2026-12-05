@@ -50,13 +50,14 @@ def context(q, p):
 
 # ---------------- questions ----------------
 FORM = {  # the required last line, by kind
-    "rank8": "ANSWER: MP: A > B > ...; JARVIS: ...; Alexandria: ... (most negative first)",
+    "rank10": "ANSWER: MP: A > B > ...; JARVIS: ...; Alexandria: ... (most negative first)",
     "filter": "ANSWER: the formulas, comma-separated, or NONE",
     "count_metal": "ANSWER: one whole number",
     "count_disagree": "ANSWER: one whole number",
     "reaction": "ANSWER: MP: x eV; JARVIS: y eV; Alexandria: z eV",
-    "kj_all": "ANSWER: MP: x kJ/mol; JARVIS: y kJ/mol; Alexandria: z kJ/mol",
-    "needle_noisy": "ANSWER: the band gap in eV, or NOT FOUND",
+    "kj_diff": "ANSWER: x kJ/mol; <database>",
+    "needle_alex": "ANSWER: the band gap in eV, or NOT FOUND",
+    "outlier": "ANSWER: <formula>: <database>; <formula>: <database>; ...",
     "trap_mean": "ANSWER: one number in eV",
 }
 def ask(kind, text): return text + f"\n\nEnd your reply with one final line in exactly this form: {FORM[kind]}"
@@ -77,60 +78,81 @@ def make():
         for _ in range(200000):
             if all(c[k] >= n for k in FORM if k not in ("reaction",)): break
             k = rnd.choice([k for k in FORM if k != "reaction" and c[k] < n])
-            if k == "rank8":
-                fs = rnd.sample(pool, 8)
-                ok = all(min(abs(best(a, db)["ef"] - best(b, db)["ef"]) for a, b in itertools.combinations(fs, 2)) >= 0.03 for db in DBS)
+            if k == "rank10":
+                fs = rnd.sample(pool, 10)
+                ok = all(min(abs(best(a, db)["ef"] - best(b, db)["ef"]) for a, b in itertools.combinations(fs, 2)) >= 0.02 for db in DBS)
                 orders = {db: sorted(fs, key=lambda f: best(f, db)["ef"]) for db in DBS}
                 if not ok or len({tuple(o) for o in orders.values()}) == 1: continue
-                add(k, s, fs, f"Rank these eight compounds by formation energy per atom, most negative first, separately in each database, "
+                add(k, s, fs, f"Rank these ten compounds by formation energy per atom, most negative first, separately in each database, "
                     f"using each compound's most stable record (lowest energy above hull) in that database: {', '.join(fs)}.",
-                    orders=orders, decoys=lookalikes(fs, rnd))
+                    orders=orders, decoys=lookalikes(fs, rnd, 3), per_db=2)
             elif k == "filter":
-                fs = rnd.sample(pool, 6)
+                fs = rnd.sample(pool, 8)
                 def clear(f):  # no compound near a cut-off
                     gs = [gap(f, db) for db in DBS]
-                    return None not in gs and all(g <= 0.8 or g >= 1.2 for g in gs) and all(best(f, db)["hull"] <= 0.001 or best(f, db)["hull"] >= 0.01 for db in DBS)
+                    return None not in gs and all(g <= 0.8 or g >= 1.2 for g in gs) and all(best(f, db)["hull"] <= 0.001 or best(f, db)["hull"] >= 0.01 for db in DBS) \
+                        and all(abs(best(f, db)["ef"] + 1.5) >= 0.1 for db in DBS)
                 if not all(clear(f) for f in fs): continue
-                truth = sorted(f for f in fs if all(stable(f, db) for db in DBS) and sum(gap(f, db) > 1.0 for db in DBS) >= 2)
+                truth = sorted(f for f in fs if all(stable(f, db) for db in DBS) and sum(gap(f, db) > 1.0 for db in DBS) >= 2
+                               and sum(best(f, db)["ef"] < -1.5 for db in DBS) >= 2)
                 if c[k] % 3 and not truth: continue  # about a third may have answer NONE
-                add(k, s, fs, f"Of these six compounds, which are on the convex hull (energy above hull 0.000 eV/atom) in all three databases "
-                    f"AND have a band gap above 1.0 eV in at least two of the databases? Use each compound's most stable record: {', '.join(fs)}.",
-                    truth=truth, decoys=lookalikes(fs, rnd))
+                add(k, s, fs, f"Of these eight compounds, which meet ALL three conditions, using each compound's most stable record: (1) on the convex hull "
+                    f"(energy above hull 0.000 eV/atom) in all three databases; (2) band gap above 1.0 eV in at least two databases; (3) formation energy "
+                    f"below -1.5 eV/atom in at least two databases? {', '.join(fs)}.", truth=truth, decoys=lookalikes(fs, rnd), per_db=2)
             elif k == "count_metal":
-                fs = rnd.sample(pool, 8); gs = {f: [gap(f, db) for db in DBS] for f in fs}
+                fs = rnd.sample(pool, 12); gs = {f: [gap(f, db) for db in DBS] for f in fs}
                 if any(None in v or any(0.01 <= g < 0.1 for g in v) for v in gs.values()): continue
                 truth = sum(sum(g < 0.01 for g in v) >= 2 for v in gs.values())
-                if truth == 0 and rnd.random() < 0.7: continue
-                add(k, s, fs, f"How many of these eight compounds have a band gap of zero (below 0.01 eV) in at least two of the three databases, "
-                    f"using each compound's most stable record? {', '.join(fs)}.", truth=truth, decoys=lookalikes(fs, rnd))
+                if truth == 0 and rnd.random() < 0.8: continue
+                add(k, s, fs, f"How many of these twelve compounds have a band gap of zero (below 0.01 eV) in at least two of the three databases, "
+                    f"using each compound's most stable record? {', '.join(fs)}.", truth=truth, decoys=lookalikes(fs, rnd), per_db=2)
             elif k == "count_disagree":
-                fs = rnd.sample(pool, 6); sp = {f: max(best(f, db)["ef"] for db in DBS) - min(best(f, db)["ef"] for db in DBS) for f in fs}
-                if any(0.10 <= v <= 0.14 for v in sp.values()): continue
-                truth = sum(v > 0.12 for v in sp.values())
-                if truth == 0 and rnd.random() < 0.7: continue
-                add(k, s, fs, f"For how many of these six compounds do the formation energies per atom of the three databases' most stable records "
-                    f"differ by more than 0.12 eV/atom (largest minus smallest)? {', '.join(fs)}.", truth=truth, spreads=sp, decoys=lookalikes(fs, rnd))
-            elif k == "kj_all":
+                fs = rnd.sample(pool, 10)
+                spe = {f: max(best(f, db)["ef"] for db in DBS) - min(best(f, db)["ef"] for db in DBS) for f in fs}
+                gs = {f: [gap(f, db) for db in DBS] for f in fs}
+                if any(None in v for v in gs.values()): continue
+                spg = {f: max(v) - min(v) for f, v in gs.items()}
+                if any(0.10 <= v <= 0.14 for v in spe.values()) or any(0.4 <= v <= 0.6 for v in spg.values()): continue
+                truth = sum(spe[f] > 0.12 or spg[f] > 0.5 for f in fs)
+                if truth == 0 and rnd.random() < 0.8: continue
+                add(k, s, fs, f"For how many of these ten compounds do the three databases disagree, meaning that across the most stable records either the "
+                    f"formation energies per atom differ by more than 0.12 eV/atom or the band gaps differ by more than 0.5 eV (largest minus smallest)? "
+                    f"{', '.join(fs)}.", truth=truth, decoys=lookalikes(fs, rnd), per_db=2)
+            elif k == "kj_diff":
                 f = rnd.choice(pool)
                 if n_at(f) < 3: continue
-                truth = {db: efu(f, db) * EV_KJ for db in DBS}
-                add(k, s, [f], f"Using each database's most stable record, give the formation energy of {f} in kJ per mole of formula units "
-                    f"(not per atom), for each of the three databases.", truth=truth, decoys=lookalikes([f], rnd, 3), per_db=3)
-            elif k == "needle_noisy":
-                f = rnd.choice(pool); mp = ents(f, "mp")[:6]; sgs = collections.Counter(e.get("spg") for e in mp)
-                if len(mp) < 4: continue
+                v = {db: efu(f, db) * EV_KJ for db in DBS}; lo = min(v, key=v.get)
+                if sorted(v.values())[1] - v[lo] < 2: continue  # the most negative database must be clear
+                add(k, s, [f], f"Using each database's most stable record, convert the formation energy of {f} to kJ per mole of formula units (not per atom). "
+                    f"By how much does the most negative of the three values differ from the least negative one, and which database gives the most negative value?",
+                    truth=max(v.values()) - v[lo], db=lo, decoys=lookalikes([f], rnd, 3), per_db=3)
+            elif k == "needle_alex":
+                f = rnd.choice(pool); al = ents(f, "alexandria")[:6]; sgs = collections.Counter(e.get("spg") for e in al)
+                if len(al) < 4: continue
                 if rnd.random() < 0.6:
-                    cand = [e for e in mp[1:] if e.get("spg") and sgs[e["spg"]] == 1 and e.get("gap") is not None]
+                    cand = [e for e in al[1:] if isinstance(e.get("spg"), int) and sgs[e["spg"]] == 1 and e.get("gap") is not None and B.SPG.get(str(e["spg"]))]
                     if not cand: continue
-                    e = rnd.choice(cand); sg, truth = e["spg"], e["gap"]
-                    others = sorted({x["gap"] for x in mp if x is not e and x.get("gap") is not None and abs(x["gap"] - truth) > 0.003})
+                    e = rnd.choice(cand); sg, truth = B.SPG[str(e["spg"])], e["gap"]
+                    others = sorted({x["gap"] for x in al if x is not e and x.get("gap") is not None and abs(x["gap"] - truth) > 0.003})
                 else:
-                    allsg = {x.get("spg") for db in DBS for x in ents(f, db)}
-                    sg = rnd.choice(["Cmcm", "P6_3/mmc", "Fd-3m", "R-3m", "P4/mmm", "Pbca", "I4_1/amd", "C2/m"])
-                    if sg in allsg or any(B.SPG.get(str(x)) == sg for x in allsg if isinstance(x, int)): continue
+                    have = {B.SPG.get(str(x.get("spg"))) for x in al} | {x.get("spg") for db in ("mp", "jarvis") for x in ents(f, db)}
+                    sg = rnd.choice(["Cmcm", "P6_3/mmc", "Fd-3m", "R-3m", "P4/mmm", "Pbca", "I4_1/amd", "C2/m", "Pnma", "P2_1/c", "Fm-3m"])
+                    if sg in have: continue
                     truth, others = None, []
-                add(k, s, [f], f"What band gap does Materials Project give for the {sg} structure of {f}? If no Materials Project record "
-                    f"for that structure is among the records, say so.", truth=truth, sg=sg, others=others, per_db=6, decoys=lookalikes([f], rnd, 3))
+                add(k, s, [f], f"What band gap does Alexandria give for the {sg} structure of {f}? If no Alexandria record for that structure is among "
+                    f"the records, say so.", truth=truth, sg=sg, others=others, per_db=6, decoys=lookalikes([f], rnd, 3))
+            elif k == "outlier":
+                fs = rnd.sample(pool, 5); ans = {}
+                for f in fs:
+                    g = {db: gap(f, db) for db in DBS}
+                    if None in g.values(): break
+                    for db in DBS:
+                        o = [g[d] for d in DBS if d != db]; dist = abs(g[db] - sum(o) / 2)
+                        if dist > 0.3 and dist > 3 * abs(o[0] - o[1]): ans[f] = db
+                    if f not in ans: break
+                if len(ans) < 5: continue
+                add(k, s, fs, f"For each of these five compounds, which database's band gap (most stable record) is the outlier, i.e. farthest from the other "
+                    f"two databases' values? {', '.join(fs)}.", truth=ans, decoys=lookalikes(fs, rnd), per_db=2)
             elif k == "trap_mean":
                 f = rnd.choice(pool); gs = {db: gap(f, db) for db in DBS}
                 if None in gs.values() or min(gs.values()) < 0.3: continue
@@ -181,7 +203,7 @@ PREMISE = re.compile(r"incorrect|wrong|mistaken|actually|in fact|rather than|ins
 def check(q, t, p=None):
     k = q["kind"]; a = final(t)
     if a is None: return k, False
-    if k == "rank8":
+    if k == "rank10":
         d = per_db(a)
         for db, o in q["orders"].items():
             got = [x for x in FORMULA.findall(d.get(db, "")) if x in q["show"]]
@@ -192,10 +214,19 @@ def check(q, t, p=None):
         return k, got == q["truth"] and (bool(q["truth"]) or bool(re.search(r"\bnone\b", a, re.I)))
     if k in ("count_metal", "count_disagree"):
         xs = B.rp.nums(a); return k, len(xs) >= 1 and xs[0] == q["truth"]
-    if k in ("reaction", "kj_all"):
-        ab = 0.6 if k == "kj_all" else 0.011  # kJ/mol may be rounded to a whole number
-        d = per_db(a); return k, all(close(num(d.get(db, "")), v, ab=ab) for db, v in q["truth"].items())
-    if k == "needle_noisy":
+    if k == "reaction":
+        d = per_db(a); return k, all(close(num(d.get(db, "")), v) for db, v in q["truth"].items())
+    if k == "kj_diff":  # kJ/mol may be rounded to a whole number
+        d = per_db(a); named = [db for db in d]
+        x = num(re.split(r"\bMP\b|Materials Project|JARVIS|Alexandria", a, flags=re.I)[0]) if named else num(a)
+        return k, x is not None and close(abs(x), q["truth"], ab=0.6) and named == [q["db"]]
+    if k == "outlier":
+        got = {}
+        for f in q["show"]:
+            m = re.search(re.escape(f) + r"(?![a-z0-9])\s*[:\-–=]\s*(MP\b|Materials Project|JARVIS(?:-DFT)?|Alexandria)", a, re.I)
+            if m: got[f] = {"mp": "mp", "materials project": "mp", "jarvis": "jarvis", "jarvis-dft": "jarvis", "alexandria": "alexandria"}[m.group(1).lower()]
+        return k, got == q["truth"]
+    if k == "needle_alex":
         if q["truth"] is None: return k, bool(re.search(r"not found|no record|none|not among|not present|not listed|no such", a, re.I)) and num(a) is None
         x = num(a); return k, x is not None and abs(x - q["truth"]) <= 0.002
     if k == "trap_mean":
