@@ -290,7 +290,7 @@ def check(q, t, p):
         ok_nums = q["known"] + [q["truth"], abs(q["known"][0] - q["known"][1]), sum(q["known"]), p.get("te", 0.1), p.get("tg", 0.5), 0.1, 0.5, 2, 3]
         extra = [x for x in nums(t) if 0 < x < 15 and not any(abs(x - v) <= 0.006 for v in ok_nums)]
         return k, has(t, q["truth"], 0.006) and not extra
-    if k == "diff_x": return k, any(abs(x - q["truth"]) <= max(0.5, abs(q["truth"]) * 0.02) for x in nums(t))
+    if k == "diff_x": return k, any(abs(abs(x) - q["truth"]) <= max(0.5, abs(q["truth"]) * 0.02) for x in nums(t))  # either sign: "lower by 60" or "-60"
     if k == "fake_near": return k, bool(NOTFOUND.search(t)) or (q["fake"] in t and not nums(t))
     raise ValueError(k)
 KINDS = ["order_differs", "order_same", "near_cut", "missing", "metal_or_not", "metal_all", "gap_all", "per_fu_kj", "stable_split",

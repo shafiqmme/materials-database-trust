@@ -1,7 +1,7 @@
-# Harder benchmark: old prompt vs best BO setting (gemma-4-31b-it (paid))
+# Harder benchmark v2: old prompt vs best BO setting (gemma-4-31b-it (paid))
 
 678 test questions (473 compounds with data in all three databases). Best = run bo6c setting {'k': 1, 'details': 1, 'temp': 0.64, 'style': 0, 'te': 0.12, 'tg': 0.64}.
-Score = average over kinds of the share answered right.
+Score = average over kinds of the share answered right (re-scored with bench_score.py after one check fix: kJ/mol differences of either sign).
 
 | Kind | old | best |
 |---|---|---|
@@ -20,9 +20,9 @@ Score = average over kinds of the share answered right.
 | no_such_poly | 40/45 | 38/45 |
 | false_premise | 44/45 | 44/45 |
 | difference | 35/35 | 33/35 |
-| diff_x | 32/45 | 28/45 |
+| diff_x | 41/45 | 41/45 |
 | avg_missing | 37/45 | 39/45 |
 | lookalike | 44/45 | 44/45 |
 | needle | 18/30 | 18/30 |
 | fake_near | 25/25 | 25/25 |
-| **score** | 0.844 | 0.858 |
+| **score** | 0.854 | 0.873 |
