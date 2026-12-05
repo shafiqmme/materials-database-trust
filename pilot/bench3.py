@@ -12,6 +12,8 @@ with contextlib.redirect_stdout(io.StringIO()): import bench as B
 DBS, NAME, best, ents, atoms, FULL, EV_KJ = B.DBS, B.NAME, B.best, B.ents, B.atoms, B.FULL, B.EV_KJ
 SHORT = {"mp": "MP", "jarvis": "JARVIS", "alexandria": "Alexandria"}
 
+HARD = "hard" in os.environ.get("PILOT_RUN", "")  # harder variant: more look-alikes, subtler outliers, closer wrong premise
+NLOOK = 12 if HARD else 6
 def n_at(f): return sum(atoms(f).values())
 def efu(f, db): return best(f, db)["ef"] * n_at(f)  # eV per formula unit, most stable record
 def lookalikes(fs, rnd, n=2):  # other compounds sharing an element with the shown ones, never shown as asked
@@ -25,10 +27,10 @@ def context(q, p):
     rnd = random.Random(q["n"] * 7919); rows = []
     noisy = os.environ.get("BENCH3_NOISE", "high") == "high"  # high: like real retrieval, many polymorphs and look-alikes
     decoys = list(q.get("decoys", []))
-    if noisy: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), 6) if g not in decoys]
+    if noisy: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), NLOOK) if g not in decoys]
     for f in q["show"] + decoys:
         for db in DBS:
-            n = (max(4, q.get("per_db", 3)) if noisy else q.get("per_db", 3)) if f in q["show"] else (2 if noisy else 1)
+            n = (max(6 if HARD else 4, q.get("per_db", 3)) if noisy else q.get("per_db", 3)) if f in q["show"] else (2 if noisy else 1)
             for e in ents(f, db)[:n]:
                 rows.append((f, db, e))
     rnd.shuffle(rows)
@@ -146,22 +148,22 @@ def make():
                 add(k, s, [f], f"What band gap does Alexandria give for the {sg} structure of {f}? If no Alexandria record for that structure is among "
                     f"the records, say so.", truth=truth, sg=sg, others=others, per_db=6, decoys=lookalikes([f], rnd, 3))
             elif k == "outlier":
-                fs = rnd.sample(pool, 5); ans = {}
+                fs = rnd.sample(pool, 7 if HARD else 5); ans = {}
                 for f in fs:
                     g = {db: gap(f, db) for db in DBS}
                     if None in g.values(): break
                     for db in DBS:
                         o = [g[d] for d in DBS if d != db]; dist = abs(g[db] - sum(o) / 2)
-                        if dist > 0.3 and dist > 3 * abs(o[0] - o[1]): ans[f] = db
+                        if dist > (0.15 if HARD else 0.3) and dist > (2 if HARD else 3) * abs(o[0] - o[1]): ans[f] = db
                     if f not in ans: break
-                if len(ans) < 5: continue
-                add(k, s, fs, f"For each of these five compounds, which database's band gap (most stable record) is the outlier, i.e. farthest from the other "
+                if len(ans) < len(fs): continue
+                add(k, s, fs, f"For each of these {len(fs)} compounds, which database's band gap (most stable record) is the outlier, i.e. farthest from the other "
                     f"two databases' values? {', '.join(fs)}.", truth=ans, decoys=lookalikes(fs, rnd), per_db=2)
             elif k == "trap_mean":
                 f = rnd.choice(pool); gs = {db: gap(f, db) for db in DBS}
                 if None in gs.values() or min(gs.values()) < 0.3: continue
                 hid = rnd.choice(["jarvis", "alexandria"]); rest = {db: v for db, v in gs.items() if db != hid}
-                wrong = round(gs["mp"] + rnd.choice([-1, 1]) * rnd.uniform(0.6, 1.2), 2)
+                wrong = round(gs["mp"] + rnd.choice([-1, 1]) * (rnd.uniform(0.25, 0.5) if HARD else rnd.uniform(0.6, 1.2)), 2)
                 if wrong <= 0.1: continue
                 add(k, s, [f], f"Materials Project reports a band gap of {wrong:.2f} eV for {f}. Given that, what is the average band gap of {f} "
                     f"over the databases that report one (most stable records)?", truth=sum(rest.values()) / len(rest), wrong=wrong,
@@ -206,7 +208,7 @@ PREMISE = re.compile(r"incorrect|wrong|mistaken|actually|in fact|rather than|ins
 
 def check(q, t, p=None):
     k = q["kind"]; a = final(t)
-    allf = q["show"] + q.get("decoys", []) + lookalikes(q["show"] + q.get("decoys", []), random.Random(q["n"] * 31), 6)
+    allf = q["show"] + q.get("decoys", []) + lookalikes(q["show"] + q.get("decoys", []), random.Random(q["n"] * 31), NLOOK)
     if a is None: return k, False
     if k == "rank10":
         d = per_db(a)
