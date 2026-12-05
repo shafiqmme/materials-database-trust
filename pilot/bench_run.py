@@ -53,7 +53,9 @@ def score(rows, p):
     return sum(R[k][0] / R[k][1] for k in R) / max(1, len(R)), R
 
 ALL = dict(BOTH, rules=1, natoms=1, spread=1)  # plus answer rules, atoms per formula unit, largest difference (bench_spread setting 16)
-TAGS = (("old", OLD), ("best", BEST), ("both", BOTH), ("all", ALL))
+BOPICK = dict(k=1, te=0.12, tg=0.64, sgsym=1, perdb=1, rules=1, natoms=1, spread=1, showwork=1, group=1, exact=0, details=0, style=0,
+              temp=None if rp.MODEL.startswith("codex") else 0.13)  # chosen by bench_bo (setting b4_1) on the tuning questions
+TAGS = (("old", OLD), ("best", BEST), ("both", BOTH), ("all", ALL), ("bo", BOPICK))
 
 def main():
     if SMOKE:
@@ -66,7 +68,7 @@ def main():
 
     res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in TAGS}
     L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
-         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database). All = both plus three more (answer rules for averages and wrong stated values, atoms per formula unit, largest difference between databases shown with the records).",
+         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database). All = both plus three more (answer rules for averages and wrong stated values, atoms per formula unit, largest difference between databases shown with the records). Bo = the setting chosen by BO over eight switches and three settings (bench_bo_results-gemma-bo.md).",
          "Score = average over kinds of the share answered right.", "", "| Kind | " + " | ".join(t for t, _ in TAGS) + " |", "|---" * (len(TAGS) + 1) + "|"]
     for k in B.KINDS:
         L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t, _ in TAGS) + " |")
