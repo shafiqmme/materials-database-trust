@@ -54,6 +54,8 @@ def openrouter_free(user):
             with urllib.request.urlopen(req, timeout=300) as f: d = json.load(f)
             if "error" in d: raise RuntimeError(str(d["error"])[:200])
             text = (d["choices"][0]["message"].get("content") or "").strip()
+            if MODEL.endswith(":free") and ((d.get("usage") or {}).get("cost") or 0) > 0:  # a free model must never use credit
+                raise SystemExit("stopping: a ':free' model call reported a cost above $0")
             if not text: raise RuntimeError("empty answer")
             return text, d.get("usage", {})
         except urllib.error.HTTPError as e:
