@@ -15,6 +15,7 @@ rp = B.rp
 OLD = {"k": 1, "details": 1, "temp": None, "style": 0, "te": 0.1, "tg": 0.5, "order": 0}
 BEST = {"k": 1, "details": 1, "temp": 0.64, "style": 0, "te": 0.12, "tg": 0.64}  # run bo6c, chosen by tuning score only
 if rp.MODEL.startswith("codex"): OLD, BEST = dict(OLD, temp=None), dict(BEST, temp=None)
+BOTH = dict(BEST, sgsym=1, perdb=1)  # best BO setting plus the two new switches (chosen on the tuning questions, bench_spread setting 12)
 SMOKE = os.environ.get("PILOT_RUN") == "smoke"
 OUT = os.path.join(H, f"bench_answers{rp.TAG}.jsonl")
 
@@ -39,6 +40,8 @@ def score(rows, p):
     for r in rows: k, ok = B.check(B.QN[r["n"]], r["answer"], p); R[k][0] += ok; R[k][1] += 1
     return sum(R[k][0] / R[k][1] for k in R) / max(1, len(R)), R
 
+TAGS = (("old", OLD), ("best", BEST), ("both", BOTH))
+
 def main():
     if SMOKE:
         Qs = [q for k in B.KINDS for q in [x for x in B.TEST if x["kind"] == k][:2]]
@@ -48,13 +51,13 @@ def main():
             print(f"{k:14s} {'pass' if ok else 'FAIL'} | {r['answer'][:220]!r}")
         return
 
-    res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in (("old", OLD), ("best", BEST))}
+    res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in TAGS}
     L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
-         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}.",
-         "Score = average over kinds of the share answered right.", "", "| Kind | old | best |", "|---|---|---|"]
+         f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database).",
+         "Score = average over kinds of the share answered right.", "", "| Kind | old | best | both |", "|---|---|---|---|"]
     for k in B.KINDS:
-        L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t in ("old", "best")) + " |")
-    L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t in ("old", "best")) + " |")
+        L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t, _ in TAGS) + " |")
+    L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t, _ in TAGS) + " |")
     open(os.path.join(H, f"bench_results{rp.TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
 
 if __name__ == "__main__": main()
