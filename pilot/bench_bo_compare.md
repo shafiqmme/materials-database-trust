@@ -1,30 +1,18 @@
-# BO vs random search (Gemma, 209 tuning questions, 50 settings each)
+# BO vs random search (Gemma, 209 tuning questions): 5 paired repeats, 50 settings per method each
 
-Shared start: the same 10 random settings (best 0.950, mean 0.916). Random search: 40 more random settings (best 1.000). BO: 40 settings chosen by BO (best 1.000).
+Each repeat: the same 10 random starting settings for both methods, then 40 chosen by BO or drawn at random.
 
-## Best score so far
+| repeat | best of the 10 starts | BO: best of 50 | random: best of 50 | BO: settings to reach 0.99 | random: settings to reach 0.99 | BO's 40: mean | random's 40: mean | BO's 40: at or above 0.99 | random's 40: at or above 0.99 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.950 | 1.000 | 1.000 | 16 | 39 | 0.987 | 0.939 | 27 | 1 |
+| 2 | 0.972 | 1.000 | 0.996 | 18 | 24 | 0.982 | 0.934 | 16 | 3 |
+| 3 | 0.990 | 1.000 | 1.000 | 7 | 7 | 0.989 | 0.930 | 27 | 5 |
+| 4 | 0.996 | 1.000 | 0.996 | 6 | 6 | 0.988 | 0.936 | 26 | 4 |
+| 5 | 1.000 | 1.000 | 1.000 | 4 | 4 | 0.990 | 0.937 | 23 | 0 |
 
-| settings tried | BO | random search: expected | random search: 95% range |
-|---|---|---|---|
-| 10 | 0.950 | 0.976 | 0.950 to 1.000 |
-| 15 | 0.979 | 0.981 | 0.958 to 1.000 |
-| 20 | 0.997 | 0.985 | 0.963 to 1.000 |
-| 25 | 0.997 | 0.987 | 0.963 to 1.000 |
-| 30 | 1.000 | 0.989 | 0.965 to 1.000 |
-| 40 | 1.000 | 0.992 | 0.970 to 1.000 |
-| 50 | 1.000 | 0.994 | 0.976 to 1.000 |
+## Summary over repeats
 
-## How good the 40 chosen settings are
-
-| | BO's 40 | random's 40 |
-|---|---|---|
-| mean score | 0.987 | 0.939 |
-| median score | 0.993 | 0.947 |
-| settings scoring 0.99 or more | 27 | 1 |
-| settings scoring 0.98 or more | 35 | 2 |
-| settings needed to reach 0.98 | 16 | 14 (median, when reached; reached in 86% of simulated runs) |
-| settings needed to reach 0.99 | 16 | 18 (median, when reached; reached in 64% of simulated runs) |
-| settings needed to reach 1.00 | 26 | 18 (median, when reached; reached in 64% of simulated runs) |
-
-BO's picks minus random's picks, mean score: +0.048 (95% range +0.037 to +0.059).
-Random settings at or above 0.99: 1 of 50.
+- BO's 40 settings scored higher on average than random's 40 in 5 of 5 repeats; mean difference +0.052 (smallest +0.047, largest +0.060). Chance of 5 or more wins out of 5 if neither method were better (sign test, one-sided): 0.031.
+- Reached 0.99 within 50 settings: BO in 5 of 5 repeats, random search in 5 of 5.
+- Best of 50, mean over repeats: BO 1.000, random search 0.998.
+- Settings at or above 0.99 among the 40 chosen, total over repeats: BO 119 of 200, random search 13 of 200.
