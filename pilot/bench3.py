@@ -23,9 +23,13 @@ def context(q, p):
     """Up to q['per_db'] records per compound and database (the most stable first, then other polymorphs), for the asked
     compounds and the look-alikes; shuffled. Uses the same switches as v2 (details, sgsym, natoms, group, spread)."""
     rnd = random.Random(q["n"] * 7919); rows = []
-    for f in q["show"] + q.get("decoys", []):
+    noisy = os.environ.get("BENCH3_NOISE", "high") == "high"  # high: like real retrieval, many polymorphs and look-alikes
+    decoys = list(q.get("decoys", []))
+    if noisy: decoys += [g for g in lookalikes(q["show"] + decoys, random.Random(q["n"] * 31), 6) if g not in decoys]
+    for f in q["show"] + decoys:
         for db in DBS:
-            for e in ents(f, db)[: q.get("per_db", 3) if f in q["show"] else 1]:
+            n = (max(4, q.get("per_db", 3)) if noisy else q.get("per_db", 3)) if f in q["show"] else (2 if noisy else 1)
+            for e in ents(f, db)[:n]:
                 rows.append((f, db, e))
     rnd.shuffle(rows)
     if p.get("group"): rows.sort(key=lambda r: DBS.index(r[1]))
@@ -202,6 +206,7 @@ PREMISE = re.compile(r"incorrect|wrong|mistaken|actually|in fact|rather than|ins
 
 def check(q, t, p=None):
     k = q["kind"]; a = final(t)
+    allf = q["show"] + q.get("decoys", []) + lookalikes(q["show"] + q.get("decoys", []), random.Random(q["n"] * 31), 6)
     if a is None: return k, False
     if k == "rank10":
         d = per_db(a)
@@ -210,7 +215,7 @@ def check(q, t, p=None):
             if got != o: return k, False
         return k, True
     if k == "filter":
-        got = sorted({x for x in FORMULA.findall(a) if x in q["show"] + q.get("decoys", [])})
+        got = sorted({x for x in FORMULA.findall(a) if x in allf})
         return k, got == q["truth"] and (bool(q["truth"]) or bool(re.search(r"\bnone\b", a, re.I)))
     if k in ("count_metal", "count_disagree"):
         xs = B.rp.nums(a); return k, len(xs) >= 1 and xs[0] == q["truth"]
