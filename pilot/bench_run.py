@@ -26,9 +26,17 @@ RULES = ("\n\nIf the question asks for one average or mean, compute it from the 
          "which database reports no value. If the question states a value, first compare it with the records; if it does not match, say "
          "plainly that the stated value is wrong and give the record value.")  # switch "rules"
 
+SHOWWORK = ("\n\nWhen you calculate, write each step with its numbers before the final result, for example: -1.500 eV/atom x 4 atoms "
+            "= -6.000 eV; -6.000 eV x 96.485 = -578.9 kJ/mol. Check the size of the result.")  # switch "showwork"
+EXACT = ("\n\nAnswer only about the exact formula in the question. If no record has that exact formula, say it is not in the databases, "
+         "even if a similar formula is listed; never treat two different formulas as the same compound.")  # switch "exact"
+def system(p):
+    return (S.prompt(p) + (PERDB if p.get("perdb") else "") + (RULES if p.get("rules") else "") + (SHOWWORK if p.get("showwork") else "")
+            + (EXACT if p.get("exact") else ""))
+
 def ask(tag, p, Qs):
     have = {(r["tag"], r["n"]) for r in rp.rd(OUT) if "error" not in r}
-    rp.SYSTEM = S.prompt(p) + (PERDB if p.get("perdb") else "") + (RULES if p.get("rules") else ""); rp.TEMP = p["temp"]
+    rp.SYSTEM = system(p); rp.TEMP = p["temp"]
     with open(OUT, "a") as fo:
         for q in Qs:
             if (tag, q["n"]) in have: continue

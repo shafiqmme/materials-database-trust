@@ -66,6 +66,7 @@ def context(q, p):
             rows += [(f, db, e) for e in es]
     if not rows: return "No records found."
     rnd.shuffle(rows); out = []
+    if p.get("group"): rows.sort(key=lambda r: DBS.index(r[1]))  # switch: records grouped by database (shuffled within each)
     g = lambda v, u: "not reported" if v is None else f"{v:.3f} {u}"
     for f, db, e in rows:
         gap = None if q.get("hide_gap") == [f, db] else e.get("gap")
