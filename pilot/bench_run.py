@@ -66,13 +66,14 @@ def main():
             print(f"{k:14s} {'pass' if ok else 'FAIL'} | {r['answer'][:220]!r}")
         return
 
-    res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in TAGS}
+    tags = TAGS if rp.MODEL in rp.PAID or rp.MODEL.startswith("codex") else [t for t in TAGS if t[0] in ("old", "bo")]  # other models: old prompt vs BO's pick only
+    res = {tag: score(ask(tag, p, B.TEST), p) for tag, p in tags}
     L = [f"# Harder benchmark: old prompt vs best BO setting ({rp.LABEL})", "",
          f"{len(B.TEST)} test questions ({len(B.FULL)} compounds with data in all three databases). Best = run bo6c setting {BEST}. Both = best plus the two new switches (space group symbol, rank within each database). All = both plus three more (answer rules for averages and wrong stated values, atoms per formula unit, largest difference between databases shown with the records). Bo = the setting chosen by BO over eight switches and three settings (bench_bo_results-gemma-bo.md).",
-         "Score = average over kinds of the share answered right.", "", "| Kind | " + " | ".join(t for t, _ in TAGS) + " |", "|---" * (len(TAGS) + 1) + "|"]
+         "Score = average over kinds of the share answered right.", "", "| Kind | " + " | ".join(t for t, _ in tags) + " |", "|---" * (len(tags) + 1) + "|"]
     for k in B.KINDS:
-        L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t, _ in TAGS) + " |")
-    L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t, _ in TAGS) + " |")
+        L.append(f"| {k} | " + " | ".join(f"{res[t][1][k][0]}/{res[t][1][k][1]}" if res[t][1][k][1] else "-" for t, _ in tags) + " |")
+    L.append("| **score** | " + " | ".join(f"{res[t][0]:.3f}" for t, _ in tags) + " |")
     open(os.path.join(H, f"bench_results{rp.TAG}.md"), "w").write("\n".join(L) + "\n"); print("\n".join(L))
 
 if __name__ == "__main__": main()
