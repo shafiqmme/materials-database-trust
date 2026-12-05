@@ -10,7 +10,7 @@ def gemini():
 def openrouter():
     d = json.loads(urllib.request.urlopen(urllib.request.Request("https://openrouter.ai/api/v1/key", headers={"Authorization": "Bearer " + os.environ["OPENROUTER_FREE_KEY"]}), timeout=60).read())["data"]
     left = d.get("limit_remaining")  # prints only yes/no, never the amounts
-    print("OPENROUTER room for a $3 run:", "no limit set" if left is None else ("yes" if left >= 3 else "no"))
+    print("OPENROUTER room left (range only):", "no limit set" if left is None else next((f"at least ${t}" for t in (3, 2, 1, 0.5) if left >= t), "under $0.50"))
 def mp():
     urllib.request.urlopen(urllib.request.Request("https://api.materialsproject.org/materials/summary/?material_ids=mp-149&_fields=band_gap", headers={"X-API-KEY": os.environ["MP_API_KEY"], "user-agent": "materials-trust-pilot/0.1"}), timeout=60).read()
 for n, f in (("GEMINI_FREE_KEY", gemini), ("OPENROUTER_FREE_KEY", openrouter), ("MP_API_KEY", mp)): tryit(n, f)
