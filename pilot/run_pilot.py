@@ -135,7 +135,7 @@ def gemini(user):
     if MODEL.endswith(":free") or MODEL in PAID: return openrouter_free(user)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
     body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
-                       "generationConfig": {"maxOutputTokens": 600}}).encode()
+                       "generationConfig": ({"maxOutputTokens": 4000, **({"temperature": TEMP} if TEMP is not None else {})} if MODEL.startswith("gemma") else {"maxOutputTokens": 600})}).encode()  # Gemma: same limits as on Bedrock
     for t in range(6):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"content-type": "application/json"}), timeout=120) as f: d = json.load(f)
