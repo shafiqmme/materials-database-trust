@@ -29,7 +29,7 @@ SECOND = "recheck2" in os.environ.get("PILOT_RUN", "")
 TOP3 = "recheck4" in os.environ.get("PILOT_RUN", "")  # each run's top 3 (by 56-question score) re-scored on all; final pick = best of the 3
 THIRD = TOP3 or "recheck3" in os.environ.get("PILOT_RUN", "")  # known-noise BO runs (boKkn) vs random, 20 tries each; GP rule with the known noise for both
 if THIRD: SECOND = True; Bo.KN = True
-if TOP3: BUDGET = float(os.environ.get("C2_BUDGET", "3.60"))  # fair 20 vs 20, and choices by the GP's predicted mean
+if TOP3: BUDGET = float(os.environ.get("C2_BUDGET", "4.20"))  # the pre-check assumes $0.0013 per answer; the real rate is about $0.00107  # fair 20 vs 20, and choices by the GP's predicted mean
 def trials(m, k, n):  # the first n settings of a step C run, in order: [(sid, params, score on 56)]
     if THIRD and m == "bo": m, k = "bo", f"{k}kn"
     f = os.path.join(H, f"bench3_bo_results-{MODEL}-{m}{k}-land2-hard3.md")
@@ -119,9 +119,12 @@ def report(S):
         L_ += ["", "Final pick of each run = the best of its top 3 on all questions:"]
         pick = {}
         for m, n in (("bo", 20), ("rand", 20), ("rand", 40)):
-            v = [max(get[f"{m}{k}@{n}-top{j}"] for j in (1, 2, 3)) for k in range(1, 6)]; pick[(m, n)] = v
+            v = [max((x for x in (get[f"{m}{k}@{n}-top{j}"] for j in (1, 2, 3)) if x is not None), default=None) for k in range(1, 6)]
+            if None in v: L_.append(f"- {m} at {n} tries: incomplete"); continue
+            pick[(m, n)] = v
             L_.append(f"- {'BO (known noise)' if m == 'bo' else 'Random'} at {n} tries: mean {sum(v) / 5:.3f} (per seed {', '.join(f'{x:.3f}' for x in v)})")
         for n in (20, 40):
+            if ("bo", 20) not in pick or ("rand", n) not in pick: continue
             d = [b - r for b, r in zip(pick[("bo", 20)], pick[("rand", n)])]
             L_.append(f"- BO at 20 minus random at {n}: {', '.join(f'{x:+.3f}' for x in d)}; mean {sum(d) / 5:+.3f}; BO better in {sum(x > 0 for x in d)} of 5")
     elif SECOND:
