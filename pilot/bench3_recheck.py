@@ -25,8 +25,11 @@ def cache():
 def spent_here(): return sum((r.get("usage") or {}).get("cost") or 0 for r in rp.rd(OUT)) if os.path.exists(OUT) else 0.0
 
 import numpy as np
-SECOND = "recheck2" in os.environ.get("PILOT_RUN", "")  # fair 20 vs 20, and choices by the GP's predicted mean
+SECOND = "recheck2" in os.environ.get("PILOT_RUN", "")
+THIRD = "recheck3" in os.environ.get("PILOT_RUN", "")  # known-noise BO runs (boKkn) vs random, 20 tries each; GP rule with the known noise for both
+if THIRD: SECOND = True; Bo.KN = True  # fair 20 vs 20, and choices by the GP's predicted mean
 def trials(m, k, n):  # the first n settings of a step C run, in order: [(sid, params, score on 56)]
+    if THIRD and m == "bo": m, k = "bo", f"{k}kn"
     f = os.path.join(H, f"bench3_bo_results-{MODEL}-{m}{k}-land2-hard3.md")
     rows = [l.split("|") for l in open(f) if l.startswith("| ") and l.split("|")[1].strip().isdigit()][:n]
     src = os.path.join(H, f"bench3_bo_answers-{MODEL}-{m}{k}-land2-hard3.jsonl"); P = {}
@@ -34,7 +37,7 @@ def trials(m, k, n):  # the first n settings of a step C run, in order: [(sid, p
     out = []
     for c in rows:
         sid = c[2].strip(); i = int(sid[1:])
-        p = P.get(sid) or Bo.seq_settings(k, i)[i - 1]
+        p = P.get(sid) or Bo.seq_settings(int(str(k)[0]), i)[i - 1]
         out.append((sid, p, float(c[3])))
     return out
 def chosen2():  # for each seed and method, at 20 tries: the highest score, and the highest GP mean
