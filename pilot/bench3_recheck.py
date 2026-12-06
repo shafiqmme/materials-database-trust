@@ -26,8 +26,10 @@ def spent_here(): return sum((r.get("usage") or {}).get("cost") or 0 for r in rp
 
 import numpy as np
 SECOND = "recheck2" in os.environ.get("PILOT_RUN", "")
-THIRD = "recheck3" in os.environ.get("PILOT_RUN", "")  # known-noise BO runs (boKkn) vs random, 20 tries each; GP rule with the known noise for both
-if THIRD: SECOND = True; Bo.KN = True  # fair 20 vs 20, and choices by the GP's predicted mean
+TOP3 = "recheck4" in os.environ.get("PILOT_RUN", "")  # each run's top 3 (by 56-question score) re-scored on all; final pick = best of the 3
+THIRD = TOP3 or "recheck3" in os.environ.get("PILOT_RUN", "")  # known-noise BO runs (boKkn) vs random, 20 tries each; GP rule with the known noise for both
+if THIRD: SECOND = True; Bo.KN = True
+if TOP3: BUDGET = float(os.environ.get("C2_BUDGET", "3.60"))  # fair 20 vs 20, and choices by the GP's predicted mean
 def trials(m, k, n):  # the first n settings of a step C run, in order: [(sid, params, score on 56)]
     if THIRD and m == "bo": m, k = "bo", f"{k}kn"
     f = os.path.join(H, f"bench3_bo_results-{MODEL}-{m}{k}-land2-hard3.md")
@@ -48,6 +50,13 @@ def chosen2():  # for each seed and method, at 20 tries: the highest score, and 
             out.append((f"{m}{k}@20-max", max(T, key=lambda t: t[2])[1], max(t[2] for t in T)))
             pred, _ = Bo.fit([Bo.to_x(p) for _, p, _ in T], [s for _, _, s in T]); mu = pred(np.array([Bo.to_x(p) for _, p, _ in T]))[0]
             i = int(np.argmax(mu)); out.append((f"{m}{k}@20-gp", T[i][1], T[i][2]))
+    return out
+def chosen4():  # BO (known noise) at 20 tries, random at 20 and at 40 tries: the top 3 of each run
+    out = []
+    for m, n in (("bo", 20), ("rand", 20), ("rand", 40)):
+        for k in range(1, 6):
+            for j, (sid, p, s) in enumerate(sorted(trials(m, k, n), key=lambda t: -t[2])[:3]):
+                out.append((f"{m}{k}@{n}-top{j + 1}", p, s))
     return out
 def chosen():  # (label, params, score on the 56 questions) for every step C run, plus the two references
     out = []
@@ -78,9 +87,13 @@ def run_setting(job):
     return label, rows, None
 
 def main():
-    S = chosen2() if SECOND else chosen()
+    S = chosen4() if TOP3 else chosen2() if SECOND else chosen()
     for _ in range(2):
-        C = cache(); jobs = [(lab, p, set(C[Bo.key(p)])) for lab, p, _ in S if len(set(C[Bo.key(p)]) & {q["n"] for q in QS}) < len(QS)]
+        C = cache(); jobs, seen = [], set()
+        for lab, p, _ in S:  # one job per distinct setting, so nothing is paid twice
+            k = Bo.key(p)
+            if k in seen or len(set(C[k]) & {q["n"] for q in QS}) >= len(QS): continue
+            seen.add(k); jobs.append((lab, p, set(C[k])))
         need = sum(len(QS) - len(h & {q["n"] for q in QS}) for _, _, h in jobs) * 0.0013
         if not jobs: break
         if spent_here() + need > BUDGET: print(f"stopping: spent ${spent_here():.2f}, the rest could pass ${BUDGET:.2f}"); break
@@ -102,7 +115,16 @@ def report(S):
           f"Spent in this run about ${spent_here():.2f} (reused answers are free).", "",
           "| Setting | Score on 56 (when chosen) | Score on all | Answers |", "|---|---|---|---|"]
     for lab, s56, s, n in res: L_.append(f"| {lab} | {'' if s56 is None else f'{s56:.3f}'} | {'' if s is None else f'{s:.3f}'} | {n} |")
-    if SECOND:
+    if TOP3:
+        L_ += ["", "Final pick of each run = the best of its top 3 on all questions:"]
+        pick = {}
+        for m, n in (("bo", 20), ("rand", 20), ("rand", 40)):
+            v = [max(get[f"{m}{k}@{n}-top{j}"] for j in (1, 2, 3)) for k in range(1, 6)]; pick[(m, n)] = v
+            L_.append(f"- {'BO (known noise)' if m == 'bo' else 'Random'} at {n} tries: mean {sum(v) / 5:.3f} (per seed {', '.join(f'{x:.3f}' for x in v)})")
+        for n in (20, 40):
+            d = [b - r for b, r in zip(pick[("bo", 20)], pick[("rand", n)])]
+            L_.append(f"- BO at 20 minus random at {n}: {', '.join(f'{x:+.3f}' for x in d)}; mean {sum(d) / 5:+.3f}; BO better in {sum(x > 0 for x in d)} of 5")
+    elif SECOND:
         for rule in ("max", "gp"):
             bo = [get.get(f"bo{k}@20-{rule}") for k in range(1, 6)]; ra = [get.get(f"rand{k}@20-{rule}") for k in range(1, 6)]
             if None in bo + ra: continue
