@@ -20,9 +20,9 @@ RUN = os.environ.get("PILOT_RUN", "")
 m = re.match(r"rel(start|bo|rand)(\d)", RUN)
 PART, K = (m.group(1), int(m.group(2))) if m else ("start", 1)
 QS = V.TUNE; QN = {q["n"] for q in QS}
-NSTART, NMORE, BATCH = 10, int(os.environ.get("REL_TRIES", "40")), 5
+NSTART, NMORE, BATCH = 10, int(os.environ.get("REL_TRIES", "35")), 5  # 35 after the starts: the measured cost per answer ($0.00135) keeps the whole run under $90
 BUDGET = float(os.environ.get("REL_BUDGET", "3.00" if PART == "start" else "9.80"))
-PER_ANSWER = 0.00115  # for the budget pre-check (measured on Bedrock: about $0.00104)
+PER_ANSWER = 0.00135  # for the budget pre-check (measured in the starts: about $0.00130)
 SEED = 20261210
 Bo.KN, Bo.NOISE_SD = True, 0.04
 OUT = os.path.join(H, f"bench3_rel_answers{rp.TAG}.jsonl")
