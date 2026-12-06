@@ -15,6 +15,7 @@ Writes answers.jsonl (resumable) and results.md. Free tier: about 14 calls a min
 import json, os, re, sys, time, random, collections, urllib.request, urllib.error
 H = os.path.dirname(os.path.abspath(__file__)); MODEL = os.environ.get("PILOT_MODEL", "gemini-3.5-flash-lite")
 TAG = "" if MODEL == "gemini-3.5-flash-lite" else "-" + MODEL.split("/")[-1].split(":")[0].split("-")[0]  # e.g. "-nemotron": its own answer and result files
+if MODEL.startswith("bedrock/"): TAG = "-bd" + re.sub(r"[^a-z0-9]", "", MODEL.split("/", 1)[1].split(".", 1)[-1].split(":")[0])[:12]  # e.g. "-bdgemma431b"
 TAG += ("-" + os.environ["PILOT_RUN"]) if os.environ.get("PILOT_RUN") else ""  # a repeat run (e.g. "run2") gets its own files
 LABEL = (("GPT via Codex" + (", " + MODEL.split(":", 1)[1] if ":" in MODEL else ", default model") + " (ChatGPT plan)") if MODEL.startswith("codex") else "Gemini 3.5 Flash-Lite") if not TAG or MODEL.startswith("codex") else MODEL.split("/")[-1].replace(":free", "") + (" (free)" if MODEL.endswith(":free") else " (paid)")
 KEY = os.environ.get("GEMINI_FREE_KEY", ""); NAME = {"mp": "Materials Project", "jarvis": "JARVIS-DFT", "alexandria": "Alexandria"}
@@ -44,6 +45,30 @@ def records_text(formula, dbs):
         L.append(f"[{NAME[db]} {b['id']}] {formula}, {b['method']} calculation: formation energy per atom {f(b['ef'], 'eV/atom')}; "
                  f"energy above hull {f(b['hull'], 'eV/atom')}; band gap {f(b['gap'], 'eV')}")
     return "\n".join(L) or "No records found."
+BEDROCK_PRICE = {"google.gemma-4-31b": (0.14, 0.40), "openai.gpt-oss-120b-1:0": (0.15, 0.60), "google.gemma-3-12b-it": (0.09, 0.29)}  # $ per million tokens (in, out)
+def bedrock(user):
+    """Amazon Bedrock (OpenAI-compatible chat endpoint), key BEDROCK_API_KEY, region BEDROCK_REGION (default us-east-2).
+    The cost of each call is worked out from its token counts and the price list above, so the budget checks work as for OpenRouter."""
+    mid = MODEL.split("/", 1)[1]; price = BEDROCK_PRICE[mid]; region = os.environ.get("BEDROCK_REGION", "us-east-2")
+    url = os.environ.get("BEDROCK_URL", f"https://bedrock-mantle.{region}.api.aws/openai/v1/chat/completions")
+    body = json.dumps({"model": mid, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], "max_tokens": 4000,
+                       **({"temperature": TEMP} if TEMP is not None else {})}).encode()
+    for t in range(8):
+        req = urllib.request.Request(url, data=body, headers={"content-type": "application/json", "authorization": "Bearer " + os.environ["BEDROCK_API_KEY"]})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as f: d = json.load(f)
+            text = (d["choices"][0]["message"].get("content") or "").strip()
+            if not text: raise RuntimeError("empty answer")
+            u = d.get("usage") or {}; u["cost"] = (u.get("prompt_tokens", 0) * price[0] + u.get("completion_tokens", 0) * price[1]) / 1e6
+            return text, u
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode("utf-8", "replace")[:200]
+            if e.code in (429, 500, 502, 503, 504): time.sleep(20 * (t + 1)); continue
+            raise RuntimeError(f"HTTP {e.code}: {msg}")
+        except (urllib.error.URLError, TimeoutError, RuntimeError) as e:
+            if t == 7: raise RuntimeError(str(e)[:200])
+            time.sleep(15 * (t + 1))
+    raise RuntimeError("kept failing")
 def openrouter_free(user):
     """OpenRouter model: any ':free' one, or a paid one on the short PAID list (the key's own credit limit caps the spend), key OPENROUTER_FREE_KEY"""
     assert MODEL.endswith(":free") or MODEL in PAID, "refusing a paid model: " + MODEL
@@ -106,6 +131,7 @@ def codex(user):
         raise RuntimeError("codex kept failing: " + last[:200])
 def gemini(user):
     if MODEL.startswith("codex"): return codex(user)
+    if MODEL.startswith("bedrock/"): return bedrock(user)
     if MODEL.endswith(":free") or MODEL in PAID: return openrouter_free(user)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
     body = json.dumps({"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],

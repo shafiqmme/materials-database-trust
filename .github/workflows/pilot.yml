@@ -35,6 +35,7 @@ jobs:
         env:
           GEMINI_FREE_KEY: ${{ secrets.GEMINI_FREE_KEY }}
           OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
+          BEDROCK_API_KEY: ${{ secrets.BEDROCK_API_KEY }}
           MP_API_KEY: ${{ secrets.MP_API_KEY }}
           PILOT_MODEL: ${{ inputs.model }}
           PILOT_RUN: ${{ inputs.run }}
