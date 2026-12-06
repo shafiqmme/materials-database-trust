@@ -5,24 +5,24 @@ Score = average over kinds of the share answered right.
 
 | Kind | old | bo |
 |---|---|---|
-| order_differs | 11/40 | - |
-| order_same | 12/20 | - |
-| near_cut | 34/45 | - |
-| missing | 25/25 | 9/9 |
+| order_differs | 11/40 | 33/40 |
+| order_same | 12/20 | 20/20 |
+| near_cut | 34/45 | 39/45 |
+| missing | 25/25 | 25/25 |
 | metal_or_not | 25/25 | 25/25 |
 | metal_all | 20/25 | 21/25 |
 | gap_all | 24/25 | 25/25 |
-| per_fu_kj | 45/45 | - |
-| stable_split | 18/18 | - |
-| stable_all | 18/25 | - |
-| polymorph_sg | 25/25 | - |
-| polymorph_x | 44/45 | - |
-| no_such_poly | 44/45 | - |
+| per_fu_kj | 45/45 | 45/45 |
+| stable_split | 18/18 | 18/18 |
+| stable_all | 18/25 | 18/25 |
+| polymorph_sg | 25/25 | 25/25 |
+| polymorph_x | 44/45 | 45/45 |
+| no_such_poly | 44/45 | 44/45 |
 | false_premise | 43/45 | 45/45 |
 | difference | 35/35 | 35/35 |
 | diff_x | 45/45 | 45/45 |
 | avg_missing | 45/45 | 45/45 |
 | lookalike | 44/45 | 45/45 |
-| needle | 30/30 | - |
+| needle | 30/30 | 30/30 |
 | fake_near | 25/25 | 25/25 |
-| **score** | 0.900 | 0.984 |
+| **score** | 0.900 | 0.961 |
