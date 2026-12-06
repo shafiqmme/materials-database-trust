@@ -20,6 +20,8 @@ RUN = os.environ.get("PILOT_RUN", "")
 m = re.match(r"(bo|rand)(\d)", RUN)
 METHOD, K = (m.group(1), int(m.group(2))) if m else ("bo", 1)
 NSTART, BATCH = 10, 5
+KN = "kn" in RUN  # "known noise": the GP is told the measured noise of a 56-question score (sd 0.053) instead of fitting it
+NOISE_SD = 0.053
 TRIES = int(os.environ.get("BO_TRIES" if METHOD == "bo" else "RAND_TRIES", "20" if METHOD == "bo" else "40"))
 BUDGET = float(os.environ.get("C_BUDGET", "1.50" if METHOD == "bo" else "2.80"))
 OUT = os.path.join(H, f"bench3_bo_answers{rp.TAG}.jsonl")
@@ -40,11 +42,16 @@ def to_p(x):
     return p
 def key(p): return json.dumps({k: p[k] for k in sorted(p) if k in set(SW) | {c for c, *_ in CONT} | {c for c, *_ in INTS}}, sort_keys=True)
 
-def cache():  # answers already paid for, by setting
+def cache():  # answers already paid for, by setting (from any step C file of this model, so nothing is paid twice)
     C = collections.defaultdict(dict)
-    for f in (LAND, OUT):
+    import glob
+    model = rp.TAG.split("-")[1]
+    files = [LAND] + sorted(glob.glob(os.path.join(H, f"bench3_bo_answers-{model}-*-land2-hard3.jsonl"))) + sorted(glob.glob(os.path.join(H, f"bench3_recheck_answers-{model}-*-land2-hard3.jsonl")))
+    qn = {q["n"] for q in L.QS}
+    for f in dict.fromkeys(files + [OUT]):
         if os.path.exists(f):
-            for r in rp.rd(f): C[key(r["params"])][r["n"]] = r
+            for r in rp.rd(f):
+                if "answer" in r and r["n"] in qn: C[key(r["params"])][r["n"]] = r
     return C
 def spent_here():
     return sum((r.get("usage") or {}).get("cost") or 0 for r in rp.rd(OUT)) if os.path.exists(OUT) else 0.0
@@ -91,7 +98,7 @@ def fit(X, y):
     X, y = np.array(X), np.array(y); mu, sd = y.mean(), (y.std() or 1.0); z = (y - mu) / sd; best = None
     for a in (0.7, 1.0, 1.5, 2.5):
         for b in (0.15, 0.3, 0.6, 1.2):
-            for nz in (0.05, 0.15, 0.4, 0.8):
+            for nz in ((float(np.clip((NOISE_SD / sd) ** 2, 0.05, 5.0)),) if KN else (0.05, 0.15, 0.4, 0.8)):
                 Kx = kern(X, X, lsvec(a, b)) + nz * np.eye(len(X))
                 try: Lc = np.linalg.cholesky(Kx)
                 except np.linalg.LinAlgError: continue
