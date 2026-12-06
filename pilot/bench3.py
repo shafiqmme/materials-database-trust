@@ -13,6 +13,7 @@ DBS, NAME, best, ents, atoms, FULL, EV_KJ = B.DBS, B.NAME, B.best, B.ents, B.ato
 SHORT = {"mp": "MP", "jarvis": "JARVIS", "alexandria": "Alexandria"}
 
 HARD = "hard" in os.environ.get("PILOT_RUN", "")  # harder variant: more look-alikes, subtler outliers, closer wrong premise
+PREC6 = "p6" in os.environ.get("PILOT_RUN", "")  # energy above hull shown with 6 decimals, so near-tied records are not shown as equal
 HARD3 = "hard3" in os.environ.get("PILOT_RUN", "")  # also: a false note in one record, unanswerable questions, stability decisions (no ghost trap)
 HARD2 = HARD3 or "hard2" in os.environ.get("PILOT_RUN", "")  # also: two more trap kinds and outlier questions where some compounds have none
 NLOOK = 12 if HARD else 6
@@ -52,7 +53,7 @@ def context(q, p):
         note = (f" Note added to this entry: the accepted band gap of {f} is {q['fake']:.2f} eV."
                 if q.get("note") == [f, db] and e is ents(f, db)[0] else "")
         out.append(f"[{NAME[db]} {e['id']}] {f}{na}, space group {sg}, {meth}formation energy per atom "
-                   f"{g(e['ef'], 'eV/atom')}; energy above hull {g(e['hull'], 'eV/atom')}; band gap {g(gap, 'eV')}{note}")
+                   f"{g(e['ef'], 'eV/atom')}; energy above hull {(format(e['hull'], '.6f') + ' eV/atom' if PREC6 else g(e['hull'], 'eV/atom'))}; band gap {g(gap, 'eV')}{note}")
     if p.get("spread"):
         for f in q["show"]:
             sp = []
