@@ -1,0 +1,17 @@
+lam=1.0 qx=1.0 xi=0: BO pick 0.816 random pick 0.823 | BO better in 52% of 40 seeds, tie 0% | mean diff -0.007 | random space: best 0.876, within 0.05: 3.0%
+lam=1.0 qx=4.0 xi=0: BO pick 0.826 random pick 0.827 | BO better in 55% of 40 seeds, tie 0% | mean diff -0.001 | random space: best 0.876, within 0.05: 3.0%
+lam=1.0 qx=1.0 xi=1: BO pick 0.804 random pick 0.823 | BO better in 52% of 40 seeds, tie 2% | mean diff -0.019 | random space: best 0.876, within 0.05: 3.0%
+lam=2.0 qx=1.0 xi=0: BO pick 0.702 random pick 0.732 | BO better in 45% of 40 seeds, tie 0% | mean diff -0.029 | random space: best 0.808, within 0.05: 1.1%
+lam=min qx=1.0 xi=0: BO pick 0.635 random pick 0.677 | BO better in 40% of 40 seeds, tie 5% | mean diff -0.042 | random space: best 0.772, within 0.05: 1.1%
+lam=2.0 qx=4.0 xi=0: BO pick 0.732 random pick 0.736 | BO better in 55% of 40 seeds, tie 0% | mean diff -0.004 | random space: best 0.808, within 0.05: 1.1%
+lam=0.0 qx=1.0 xi=0: BO pick 0.915 random pick 0.917 | BO better in 50% of 40 seeds, tie 0% | mean diff -0.002 | random space: best 0.945, within 0.05: 5.8%
+lam=1.0 qx=2.0 xi=0: BO pick 0.824 random pick 0.826 | BO better in 60% of 40 seeds, tie 0% | mean diff -0.002 | random space: best 0.876, within 0.05: 3.0%
+ard lam=1.0 qx=1.0: BO pick 0.828 (best tried 0.845) random pick 0.823 | BO better in 57% of 40 | mean diff +0.005
+rf lam=1.0 qx=1.0: BO pick 0.823 (best tried 0.840) random pick 0.823 | BO better in 52% of 40 | mean diff +0.001
+ard lam=2.0 qx=1.0: BO pick 0.723 (best tried 0.754) random pick 0.732 | BO better in 52% of 40 | mean diff -0.008
+rf lam=2.0 qx=1.0: BO pick 0.729 (best tried 0.763) random pick 0.732 | BO better in 48% of 40 | mean diff -0.002
+ard N=80 lam=1.0 qx=4.0: BO pick 0.850 (best tried 0.857) random pick 0.838 | BO better in 67% of 30 | mean diff +0.011 || best tried BO 0.857 rand 0.843 || RETEST TOP3: BO 0.850 rand 0.837, BO better in 70%, diff +0.012
+ard N=40 lam=2.0 qx=1.0: BO pick 0.723 (best tried 0.754) random pick 0.732 | BO better in 52% of 40 | mean diff -0.008 || best tried BO 0.754 rand 0.743 || RETEST TOP3: BO 0.732 rand 0.737, BO better in 57%, diff -0.005
+ard N=80 lam=1.0 qx=1.0: BO pick 0.841 (best tried 0.854) random pick 0.834 | BO better in 60% of 30 | mean diff +0.007 || best tried BO 0.854 rand 0.843 || RETEST TOP3: BO 0.841 rand 0.837, BO better in 57%, diff +0.004
+ard N=80 lam=2.0 qx=1.0: BO pick 0.738 (best tried 0.764) random pick 0.739 | BO better in 53% of 30 | mean diff -0.001 || best tried BO 0.764 rand 0.760 || RETEST TOP3: BO 0.741 rand 0.750, BO better in 47%, diff -0.009
+ard N=80 lam=2.0 qx=1.0: BO pick 0.738 (best tried 0.764) random pick 0.739 | BO better in 53% of 30 | mean diff -0.001 || best tried BO 0.764 rand 0.760 || RETEST TOP3: BO 0.741 rand 0.750, BO better in 47%, diff -0.009
